@@ -1672,10 +1672,19 @@ internal static partial class LithoBlockParser
         {
             var chars = 0;
             var columns = initialColumn;
+            var hasTab = false;
             while (chars < line.Text.Length && line.Text[chars] is ' ' or '\t')
             {
                 context?.Scan(8);
-                columns += line.Text[chars++] == '\t' ? 4 - columns % 4 : 1;
+                if (line.Text[chars++] == '\t')
+                {
+                    hasTab = true;
+                    columns += 4 - columns % 4;
+                }
+                else
+                {
+                    columns++;
+                }
             }
             if (chars == 0)
                 return line with { Column = initialColumn };
@@ -1683,7 +1692,8 @@ internal static partial class LithoBlockParser
             var prefixStart = line.ExpandedPrefix?.Start ?? line.Offset;
             var padding = columns - initialColumn;
             var indentText = (line.IndentText ?? new string(' ', line.Padding)) + line.Text.Substring(line.Padding, chars - line.Padding);
-            return new Line(new string(' ', padding) + line.Text[chars..], after, line.Break)
+            var expanded = hasTab ? new string(' ', padding) + line.Text[chars..] : line.Text;
+            return new Line(expanded, after, line.Break)
             {
                 Padding = padding,
                 ExpandedPrefix = new SourceSpan(prefixStart, Math.Max(0, after - prefixStart)),
@@ -2063,36 +2073,54 @@ internal static partial class LithoBlockParser
             }
 
             var cells = new List<TableCell>();
-            var current = new System.Text.StringBuilder();
-            var escapedPipes = new List<int>();
+            System.Text.StringBuilder? escapedText = null;
+            List<int>? escapedPipes = null;
             var index = 0;
             var cellStart = 0;
+            var fragmentStart = 0;
             while (index < content.Length)
             {
                 context?.Scan(8);
                 var ch = content[index];
                 if (ch == '\\' && index + 1 < content.Length && content[index + 1] == '|')
                 {
-                    escapedPipes.Add(current.Length);
-                    current.Append('|');
+                    escapedText ??= new();
+                    escapedPipes ??= new();
+                    escapedText.Append(content, fragmentStart, index - fragmentStart);
+                    escapedPipes.Add(escapedText.Length);
+                    escapedText.Append('|');
                     index += 2;
+                    fragmentStart = index;
                 }
                 else if (ch == '|')
                 {
-                    cells.Add(new TableCell(current.ToString(), indent.Chars + cellStart, escapedPipes.ToArray()));
-                    current.Clear();
-                    escapedPipes.Clear();
+                    AddCell();
                     index++;
-                    cellStart = index;
+                    cellStart = fragmentStart = index;
                 }
                 else
                 {
-                    current.Append(ch);
                     index++;
                 }
             }
 
-            cells.Add(new TableCell(current.ToString(), indent.Chars + cellStart, escapedPipes.ToArray()));
+            AddCell();
+
+            void AddCell()
+            {
+                var rawStart = indent.Chars + cellStart;
+                if (escapedPipes is not { Count: > 0 })
+                {
+                    cells.Add(new TableCell(content[cellStart..index], rawStart, []));
+                    return;
+                }
+
+                escapedText!.Append(content, fragmentStart, index - fragmentStart);
+                cells.Add(new TableCell(escapedText.ToString(), rawStart, escapedPipes.ToArray()));
+                escapedText.Clear();
+                escapedPipes.Clear();
+            }
+
             if (cells.Count > 0 && cells[0].Text.Trim().Length == 0)
             {
                 cells.RemoveAt(0);

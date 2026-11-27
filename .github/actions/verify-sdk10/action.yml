@@ -1,0 +1,26 @@
+name: Verify the local runtime package with SDK 10
+description: Restore and run the sealed net10.0 runtime package with an isolated .NET 10 installation.
+inputs:
+  pair-root:
+    description: Directory containing the downloaded private pair.
+    required: true
+  dotnet-root:
+    description: Directory containing only .NET 10 SDKs and runtimes.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Consume the private runtime package on SDK 10
+      shell: pwsh
+      env:
+        PAIR_ROOT: ${{ inputs.pair-root }}
+        DOTNET_ROOT: ${{ inputs.dotnet-root }}
+      run: |
+        $cli = Join-Path $env:DOTNET_ROOT 'dotnet'
+        if (!(Test-Path -LiteralPath $cli -PathType Leaf)) { throw 'The isolated .NET host is missing.' }
+        $env:PATH = "$env:DOTNET_ROOT$([IO.Path]::PathSeparator)$env:PATH"
+        $manifests = @(Get-ChildItem -LiteralPath $env:PAIR_ROOT -Filter pair-manifest.json -File -Recurse)
+        if ($manifests.Count -ne 1) { throw 'Expected exactly one sealed private pair.' }
+        $manifest = Get-Content -LiteralPath $manifests[0].FullName -Raw | ConvertFrom-Json
+        if ($manifest.sourceCommit -cne $env:GITHUB_SHA) { throw 'The private pair must match this workflow SHA.' }
+        ./eng/markdown/Verify-ArtifactPair.ps1 -Stage $manifests[0].DirectoryName -Sdk10Only

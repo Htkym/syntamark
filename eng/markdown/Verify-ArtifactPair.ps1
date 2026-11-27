@@ -1,5 +1,9 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string] $Stage)
+param(
+    [Parameter(Mandatory)][string] $Stage,
+    [ValidatePattern('^\d+(?:\.0)?$')][string[]] $SourceLanguageVersions = @('13', '15'),
+    [switch] $Sdk10Only
+)
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -11,16 +15,15 @@ $manifestHash = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
 $producer = Join-Path $PSScriptRoot 'New-ArtifactPair.mjs'
 & node $producer check-pair $stagePath $manifestHash
 if ($LASTEXITCODE -ne 0) { throw 'The sealed pair did not pass byte verification.' }
-$consumers = Join-Path $stagePath 'consumers'
+$legacyDigest = $manifest.artifacts.runtime.assemblySha256 -is [string]
+$runtimeFrameworks = if ($legacyDigest) { @('net10.0') } else { @('net10.0', 'net11.0') }
+$consumers = Join-Path $stagePath $(if ($Sdk10Only) { 'consumers-sdk10' } else { 'consumers' })
 if (Test-Path -LiteralPath $consumers) { throw 'Use a fresh consumer directory; preserve prior verification evidence.' }
 $null = New-Item -ItemType Directory -Path $consumers
 $utf8 = [Text.UTF8Encoding]::new($false)
 $version = $manifest.componentVersion
 $config = Join-Path $stagePath 'NuGet.Config'
 $packages = Join-Path $stagePath 'packages'
-$sourceProject = $null
-$savedPackages = $env:NUGET_PACKAGES
-$env:NUGET_PACKAGES = $packages
 
 function Build([string] $Project) {
     $wrapper = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)) '.agents/skills/rtk-dotnet-verify/scripts/Invoke-RtkDotNet.ps1'
@@ -33,6 +36,7 @@ function Build([string] $Project) {
 $program = @'
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
 #if SOURCE_HOST
@@ -190,6 +194,8 @@ if (args.Length != 1 || loadedVersion != args[0])
 Console.WriteLine(JsonSerializer.Serialize(new
 {
     status = "PASS", parserVersion = analysis.ParserVersion, yamlProfileId = analysis.YamlProfileId,
+    runtimeFrameworkVersion = Environment.Version.ToString(),
+    runtimeAssemblyFramework = parserAssembly.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName,
     runtimeAssemblySha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(parserAssembly.Location))).ToLowerInvariant(),
     noThirdPartyParserDependencies = noRetiredDependencies, snapshot,
 }));
@@ -215,53 +221,145 @@ static object SelectedSnapshot(AnalysisResult result) => new
 };
 '@
 
+function Test-Consumer([string] $Kind, [string] $Framework, [string] $Language) {
+    $directory = Join-Path $consumers "$Kind-$Framework-cs$Language"
+    $null = New-Item -ItemType Directory -Path $directory
+    $project = Join-Path $directory 'Consumer.csproj'
+    $isSource = $Kind -eq 'source'
+    $isLibrary = $Framework -eq 'netstandard2.0'
+    $outputType = if ($isLibrary) { 'Library' } else { 'Exe' }
+    $reference = if ($isSource) {
+        "<PackageReference Include=`"Syntamark.Source`" Version=`"[$version]`" PrivateAssets=`"all`" IncludeAssets=`"build`" />"
+    }
+    else {
+        "<PackageReference Include=`"Syntamark`" Version=`"[$version]`" />"
+    }
+    $sourceProperties = if ($isSource) {
+        "<DefineConstants>SOURCE_HOST</DefineConstants><SyntamarkIncludeSource>true</SyntamarkIncludeSource><SyntamarkSourceVersion>$version</SyntamarkSourceVersion><SyntamarkExpectedParserVersion>$($manifest.parserVersion)</SyntamarkExpectedParserVersion>"
+    } else { '' }
+    $projectText = "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><OutputType>$outputType</OutputType><TargetFramework>$Framework</TargetFramework><LangVersion>$Language</LangVersion><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>$sourceProperties</PropertyGroup><ItemGroup>$reference</ItemGroup></Project>"
+    [IO.File]::WriteAllText($project, $projectText, $utf8)
+    $code = if ($isLibrary) {
+        @'
+internal static class SourceProbe
+{
+    public static string ReadParserVersion() => Syntamark.Compilation.MdParser.Analyze(
+        "# Packaged Source", Syntamark.Compilation.MdAnalysisParts.All, "source", "probe.md", "1",
+        new Syntamark.Compilation.MdOptions(), System.Threading.CancellationToken.None).ParserVersion;
+}
+'@
+    } else { $program }
+    [IO.File]::WriteAllText((Join-Path $directory 'Program.cs'), $code, $utf8)
+    & dotnet restore $project --configfile $config --packages $packages | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Consumer restore failed: $project" }
+    Build $project | Out-Host
+    if ($isSource) {
+        $guardOutput = & dotnet msbuild $project -t:CheckSyntamarkSourceArtifact -p:SyntamarkExpectedParserVersion=wrong-parser-stamp -p:Configuration=Release 2>&1
+        $guardExit = $LASTEXITCODE
+        [IO.File]::WriteAllText((Join-Path $directory 'wrong-stamp.log'), ($guardOutput -join "`n"), $utf8)
+        if ($guardExit -eq 0 -or ($guardOutput -join "`n") -notmatch 'Selected Markdown parser stamp differs from the expected pair manifest') {
+            throw "The actual Source package target did not reject a mismatched parser stamp: $project"
+        }
+    }
+    if ($isLibrary) {
+        return [pscustomobject]@{ status = 'PASS'; framework = $Framework; languageVersion = $Language }
+    }
+    $output = & dotnet (Join-Path $directory "bin/Release/$Framework/Consumer.dll") $version
+    if ($LASTEXITCODE -ne 0) { throw "Consumer execution failed: $project" }
+    [IO.File]::WriteAllText((Join-Path $directory 'result.json'), ($output -join "`n"), $utf8)
+    $result = ($output -join "`n") | ConvertFrom-Json
+    if ($result.status -cne 'PASS' -or $result.parserVersion -cne $manifest.parserVersion -or
+        $result.yamlProfileId -cne $manifest.yamlProfileId -or !$result.noThirdPartyParserDependencies) {
+        throw "Consumer did not load the expected parser and YAML profile: $project"
+    }
+    if ($isSource) {
+        if (!$result.sourceParseCompiled -or !$result.noSourceFacade -or !$result.noSourceFriendMetadata -or !$result.sourceBodyRelativeBlocks) {
+            throw "Source consumer did not preserve the compiler-host boundary: $project"
+        }
+    }
+    else {
+        $expectedDigest = if ($legacyDigest) { $manifest.artifacts.runtime.assemblySha256 } else { $manifest.artifacts.runtime.assemblySha256.$Framework }
+        $targetVersion = $Framework.Substring(3)
+        if ($result.runtimeAssemblySha256 -cne $expectedDigest -or
+            $result.runtimeAssemblyFramework -cne ".NETCoreApp,Version=v$targetVersion" -or
+            !$result.runtimeFrameworkVersion.StartsWith("$targetVersion.", [StringComparison]::Ordinal)) {
+            throw "Runtime consumer did not load the sealed $Framework asset on its matching runtime."
+        }
+    }
+    return $result
+}
+
+$savedPackages = $env:NUGET_PACKAGES
+if ($Sdk10Only) {
+    $packages = Join-Path $consumers 'packages'
+    $config = Join-Path $consumers 'NuGet.Config'
+    $feed = [Security.SecurityElement]::Escape((Join-Path $stagePath 'feed'))
+    [IO.File]::WriteAllText($config, "<configuration><packageSources><clear/><add key=`"pair-local`" value=`"$feed`" /></packageSources></configuration>", $utf8)
+}
+$env:NUGET_PACKAGES = $packages
 try {
-    $results = @{}
-    foreach ($kind in @('runtime', 'source')) {
-        $directory = Join-Path $consumers $kind
-        $null = New-Item -ItemType Directory -Path $directory
-        $project = Join-Path $directory 'Consumer.csproj'
-        $reference = if ($kind -eq 'runtime') {
-            "<PackageReference Include=`"Syntamark`" Version=`"[$version]`" />"
+    if ($Sdk10Only) {
+        Push-Location -LiteralPath $consumers
+        try {
+            $sdks = @(& dotnet --list-sdks)
+            if ($LASTEXITCODE -ne 0 -or !$sdks.Count -or @($sdks | Where-Object { $_ -notmatch '^10\.' }).Count) {
+                throw 'The SDK 10 consumer requires a host with only .NET 10 SDKs.'
+            }
+            $runtimes = @(& dotnet --list-runtimes)
+            if ($LASTEXITCODE -ne 0 -or !($runtimes -match '^Microsoft\.NETCore\.App 10\.') -or
+                @($runtimes | Where-Object { $_ -notmatch '^Microsoft\.\S+ 10\.' }).Count) {
+                throw 'The SDK 10 consumer requires a host with only .NET 10 runtimes.'
+            }
+            $sdk = & dotnet --version
+            if ($LASTEXITCODE -ne 0 -or $sdk -notmatch '^10\.') { throw 'The consumer did not select SDK 10.' }
+            $result = Test-Consumer runtime net10.0 13
+            @{
+                status = 'PASS'; sdk = $sdk; installedSdks = $sdks; installedRuntimes = $runtimes; framework = 'net10.0'
+                componentVersion = $version; sourceCommit = $manifest.sourceCommit; manifestSha256 = $manifestHash
+                runtimeFrameworkVersion = $result.runtimeFrameworkVersion; runtimeAssemblySha256 = $result.runtimeAssemblySha256
+            } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $consumers 'sdk10-verification.json')
         }
-        else {
-            "<PackageReference Include=`"Syntamark.Source`" Version=`"[$version]`" PrivateAssets=`"all`" IncludeAssets=`"build`" />"
+        finally { Pop-Location }
+        return
+    }
+
+    if (!$SourceLanguageVersions.Count -or @($SourceLanguageVersions | Select-Object -Unique).Count -ne $SourceLanguageVersions.Count) {
+        throw 'Specify distinct Source consumer language versions.'
+    }
+    $digests = [ordered]@{}
+    $runtimeResults = @{}
+    $runtimeConsumers = foreach ($framework in $runtimeFrameworks) {
+        $result = Test-Consumer runtime $framework 13
+        $runtimeResults[$framework] = $result
+        $digests[$framework] = $result.runtimeAssemblySha256
+        @{ framework = $framework; languageVersion = '13'; status = $result.status
+            assemblySha256 = $result.runtimeAssemblySha256; runtimeVersion = $result.runtimeFrameworkVersion }
+    }
+    $runtime = $runtimeResults['net10.0']
+    $snapshot = $runtime.snapshot | ConvertTo-Json -Depth 32 -Compress
+    foreach ($result in $runtimeResults.Values) {
+        if (($result.snapshot | ConvertTo-Json -Depth 32 -Compress) -cne $snapshot) {
+            throw 'Restored runtime TFMs produced different Markdown/YAML facts, diagnostics or positions.'
         }
-        $sourceProperties = if ($kind -eq 'source') {
-            "<DefineConstants>SOURCE_HOST</DefineConstants><SyntamarkIncludeSource>true</SyntamarkIncludeSource><SyntamarkSourceVersion>$version</SyntamarkSourceVersion><SyntamarkExpectedParserVersion>$($manifest.parserVersion)</SyntamarkExpectedParserVersion>"
-        } else { '' }
-        $projectText = "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><LangVersion>13</LangVersion><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>$sourceProperties</PropertyGroup><ItemGroup>$reference</ItemGroup></Project>"
-        [IO.File]::WriteAllText($project, $projectText, $utf8)
-        [IO.File]::WriteAllText((Join-Path $directory 'Program.cs'), $program, $utf8)
-        & dotnet restore $project --configfile $config --packages $packages
-        if ($LASTEXITCODE -ne 0) { throw "Consumer restore failed: $kind" }
-        Build $project
-        $output = & dotnet run --project $project -c Release --no-restore --no-build -- $version
-        if ($LASTEXITCODE -ne 0) { throw "Consumer execution failed: $kind" }
-        [IO.File]::WriteAllText((Join-Path $directory 'result.json'), ($output -join "`n"), $utf8)
-        $results[$kind] = ($output -join "`n") | ConvertFrom-Json
-        if ($kind -eq 'source') { $sourceProject = $project }
     }
-    if (($results.runtime.snapshot | ConvertTo-Json -Depth 32 -Compress) -cne ($results.source.snapshot | ConvertTo-Json -Depth 32 -Compress)) {
-        throw 'Restored runtime and Source produced different Markdown/YAML facts, diagnostics or positions.'
-    }
-    $guardOutput = & dotnet msbuild $sourceProject -t:CheckSyntamarkSourceArtifact -p:SyntamarkExpectedParserVersion=wrong-parser-stamp -p:Configuration=Release 2>&1
-    $guardExit = $LASTEXITCODE
-    [IO.File]::WriteAllText((Join-Path $consumers 'wrong-stamp.log'), ($guardOutput -join "`n"), $utf8)
-    if ($guardExit -eq 0 -or ($guardOutput -join "`n") -notmatch 'Selected Markdown parser stamp differs from the expected pair manifest') {
-        throw 'The actual Source package target did not reject a mismatched parser stamp.'
+    $sourceConsumers = foreach ($framework in (@('netstandard2.0') + $runtimeFrameworks)) {
+        foreach ($language in $SourceLanguageVersions) {
+            $result = Test-Consumer source $framework $language
+            if ($framework -ne 'netstandard2.0' -and ($result.snapshot | ConvertTo-Json -Depth 32 -Compress) -cne $snapshot) {
+                throw "Restored runtime and Source ($framework / C# $language) produced different Markdown/YAML facts, diagnostics or positions."
+            }
+            @{ framework = $framework; languageVersion = $language; status = $result.status }
+        }
     }
     & (Join-Path $root 'tests/Syntamark.Roslyn.Integration/Verify.ps1') -CandidateVersion $version -CandidateFeed (Join-Path $stagePath 'feed') -ExpectedParserVersion $manifest.parserVersion
     if ($LASTEXITCODE -ne 0) { throw 'The candidate failed the actual Roslyn compiler-host path.' }
     $canary = @{
-        status = 'PASS'; componentVersion = $version; parserVersion = $results.runtime.parserVersion
-        runtimeAssemblySha256 = $results.runtime.runtimeAssemblySha256
-        sourceParseCompiled = $results.source.sourceParseCompiled; noSourceFacade = $results.source.noSourceFacade
-        noSourceFriendMetadata = $results.source.noSourceFriendMetadata; expectedStampRejected = $true
-        noThirdPartyParserDependencies = $results.runtime.noThirdPartyParserDependencies -and $results.source.noThirdPartyParserDependencies
-        yamlProfileId = $results.runtime.yamlProfileId
-        sourceBodyRelativeBlocks = $results.source.sourceBodyRelativeBlocks
-        analysisSession = $results.runtime.snapshot.analysisSession
+        status = 'PASS'; componentVersion = $version; parserVersion = $runtime.parserVersion
+        runtimeAssemblySha256 = $(if ($legacyDigest) { $digests['net10.0'] } else { $digests })
+        runtimeConsumers = @($runtimeConsumers); sourceConsumers = @($sourceConsumers); sourceLanguageVersions = $SourceLanguageVersions
+        sourceParseCompiled = $true; noSourceFacade = $true; noSourceFriendMetadata = $true; expectedStampRejected = $true
+        noThirdPartyParserDependencies = $true; sourceBodyRelativeBlocks = $true
+        yamlProfileId = $runtime.yamlProfileId; analysisSession = $runtime.snapshot.analysisSession
     }
     $canaryPath = Join-Path $consumers 'canary.json'
     [IO.File]::WriteAllText($canaryPath, ($canary | ConvertTo-Json -Depth 8), $utf8)

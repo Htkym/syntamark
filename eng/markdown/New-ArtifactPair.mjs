@@ -11,6 +11,8 @@ const [action,...args]=process.argv.slice(2);
 const component='src/Syntamark/';
 const stamp=component+'Portable/MarkdownParserVersion.g.cs';
 const ids=['Syntamark','Syntamark.Source'];
+const versionPattern=/(?:1\.0\.[01]|1\.[12]\.0|[23]\.0\.0(?:-preview\.[1-9][0-9]*)?)/;
+const runtimeFrameworks=['net10.0','net11.0'];
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const json=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 function assert(ok,why){if(!ok)throw Error(why);}
@@ -73,9 +75,28 @@ function checkPublishedPackage(local,published){
     assert(actual.has(name)&&bytes.equals(actual.get(name)),'Published package differs from the sealed package: '+name);
   console.log(JSON.stringify({matchesSealedPackage:true,entries:expected.size}));
 }
+function assemblyDigests(packageEntries,frameworks){
+  const assets=frameworks.map(framework=>'lib/'+framework+'/Syntamark.dll');
+  const digests=frameworks.map((framework,index)=>{
+    const asset=assets[index];
+    assert(packageEntries.has(asset),'Runtime facade DLL missing: '+asset);
+    return [framework,sha(packageEntries.get(asset))];
+  });
+  if(frameworks.length>1)
+    assert([...packageEntries.keys()].filter(p=>/\.dll$/i.test(p)).length===assets.length,'Unexpected runtime DLL payload');
+  return Object.fromEntries(digests);
+}
+function equalDigests(actual,expected){
+  return actual!==null&&typeof actual==='object'&&
+    Object.keys(actual).length===Object.keys(expected).length&&
+    Object.entries(expected).every(([framework,digest])=>actual[framework]===digest);
+}
+function legacyAssemblyDigest(manifest){
+  return !/^3\.0\.0(?:-|$)/.test(manifest.componentVersion)&&typeof manifest.artifacts.runtime.assemblySha256==='string';
+}
 function prepare(commit,version,out){
   assert(/^[0-9a-f]{40}$/.test(commit),'Require one full source commit');
-  assert(/^(?:1\.0\.[01]|1\.[12]\.0|2\.0\.0(?:-preview\.[1-9][0-9]*)?)$/.test(version),'Require one new immutable 1.0.0, 1.0.1, 1.1.0, 1.2.0, 2.0.0 or 2.0.0-preview.N');
+  assert(version.match(versionPattern)?.[0]===version,'Require one new immutable 1.0.0, 1.0.1, 1.1.0, 1.2.0, 2.0.0[-preview.N] or 3.0.0[-preview.N]');
   assert(!json(path.join(root,'eng/markdown/immutable-versions.json')).some(a=>a.componentVersion===version),'Version is already immutable; choose an unused version');
   out=path.resolve(out);assert(!fs.existsSync(out),'Never overwrite an artifact stage; choose new output/version');
   assert(git(['rev-parse',commit+'^{commit}']).toString().trim()===commit,'Source commit mismatch');
@@ -142,12 +163,11 @@ function prepare(commit,version,out){
     write(target,text);
   }
   const readmeInput=blob(commit,'README.md');
-  const versionPattern='(?:1\\.0\\.[01]|1\\.[12]\\.0|2\\.0\\.0(?:-preview\\.[1-9][0-9]*)?)';
   // Replace installation selections, not historical release statements.
   const readme=Buffer.from(readmeInput.toString()
-    .replace(new RegExp('(dotnet add package Syntamark --version )'+versionPattern+'(?=\\s|$)','g'),(_,prefix)=>prefix+version)
-    .replace(new RegExp('(<SyntamarkSourceVersion>)'+versionPattern+'(?=</SyntamarkSourceVersion>)','g'),(_,prefix)=>prefix+version)
-    .replace(new RegExp('(<PackageReference Include="Syntamark.Source" Version="\\[)'+versionPattern+'(?=\\]")','g'),(_,prefix)=>prefix+version)
+    .replace(new RegExp('(dotnet add package Syntamark --version )'+versionPattern.source+'(?=\\s|$)','g'),(_,prefix)=>prefix+version)
+    .replace(new RegExp('(<SyntamarkSourceVersion>)'+versionPattern.source+'(?=</SyntamarkSourceVersion>)','g'),(_,prefix)=>prefix+version)
+    .replace(new RegExp('(<PackageReference Include="Syntamark.Source" Version="\\[)'+versionPattern.source+'(?=\\]")','g'),(_,prefix)=>prefix+version)
     .replace(/\]\((docs\/[^)]+|README(?:\.en)?\.md(?:#[^)]*)?)\)/g,(_,p)=>'](https://github.com/Htkym/syntamark/blob/'+commit+'/'+p+')'));
   metadata.readme={sourcePath:'README.md',packagePath:'README.md',sourceSha256:sha(readmeInput),sha256:sha(readme)};
   for(const kind of ['runtime','source']){
@@ -211,10 +231,7 @@ function seal(out){
     checkIcon(z,metadata,nuspec);
     checkParserDependencies(z,nuspec);
     assert(nuspec.includes('<id>'+ids[i]+'</id>')&&nuspec.includes('<version>'+metadata.componentVersion+'</version>'),'Package identity mismatch');
-    if(kind==='runtime'){
-      assert(!/<dependency\s/.test(nuspec),'Runtime parser must have no third-party package dependencies');
-      assert(z.has('lib/net10.0/Syntamark.dll'),'Runtime facade DLL missing');
-    }else{
+    if(kind==='source'){
       assert(![...z.keys()].some(p=>p.startsWith('lib/')||p.startsWith('buildTransitive/')||p.startsWith('contentFiles/')||p.includes('/Public/')||p.includes('/Properties/')||p.endsWith('AssemblyInfo.cs')),'Forbidden source payload');
       const expected=metadata.canonicalFiles.filter(e=>e.path.startsWith(component+'Portable/')).map(e=>['src/'+e.path.slice(component.length),e.sha256]);
       expected.push([metadata.generatedStamp.packagePath,metadata.generatedStamp.sha256]);
@@ -228,7 +245,7 @@ function seal(out){
       assert(!/<dependencies>[\s\S]*<dependency /.test(nuspec),'Source parser must have no third-party package dependencies');
     }
     artifacts[kind]={packageId:ids[i],componentVersion:metadata.componentVersion,fileName:path.basename(p),sha256:sha(bytes),byteLength:bytes.length};
-    if(kind==='runtime')artifacts[kind].assemblySha256=sha(z.get('lib/net10.0/Syntamark.dll'));
+    if(kind==='runtime')artifacts[kind].assemblySha256=assemblyDigests(z,runtimeFrameworks);
   }
   writeJson(path.join(out,'pair-manifest.json'),{...metadata,state:'PACKED_NOT_HOST_VERIFIED',artifacts});
   console.log(JSON.stringify({state:'PACKED_NOT_HOST_VERIFIED',artifacts}));
@@ -236,7 +253,21 @@ function seal(out){
 function verifyRestored(out,canaryPath){
   out=path.resolve(out);const m=json(path.join(out,'pair-manifest.json')),c=json(canaryPath);
   assert(c.status==='PASS'&&c.componentVersion===m.componentVersion&&c.parserVersion===m.parserVersion,'Canary metadata mismatch');
-  assert(c.runtimeAssemblySha256===m.artifacts.runtime.assemblySha256,'Runtime loaded DLL differs from nupkg');
+  const expectedDigests=m.artifacts.runtime.assemblySha256;
+  if(legacyAssemblyDigest(m)){
+    assert(c.runtimeAssemblySha256===expectedDigests,'Runtime loaded DLL differs from nupkg');
+  }else{
+    assert(equalDigests(c.runtimeAssemblySha256,expectedDigests),'Runtime loaded DLL differs from nupkg');
+    assert(JSON.stringify(c.runtimeConsumers.map(row=>row.framework))===JSON.stringify(runtimeFrameworks)&&
+      c.runtimeConsumers.every(row=>row.status==='PASS'&&row.assemblySha256===expectedDigests[row.framework]),
+      'Runtime consumer matrix differs from the sealed pair');
+    const languages=c.sourceLanguageVersions;
+    assert(Array.isArray(languages)&&languages.length>0&&new Set(languages).size===languages.length&&
+      languages.every(language=>typeof language==='string'&&/^\d+(?:\.0)?$/.test(language)),'Invalid Source language matrix');
+    const expectedSource=['netstandard2.0',...runtimeFrameworks].flatMap(framework=>languages.map(language=>framework+'/'+language));
+    assert(JSON.stringify(c.sourceConsumers.map(row=>row.framework+'/'+row.languageVersion))===JSON.stringify(expectedSource)&&
+      c.sourceConsumers.every(row=>row.status==='PASS'),'Source consumer matrix is incomplete');
+  }
   assert(c.sourceParseCompiled&&c.noSourceFacade&&c.noSourceFriendMetadata&&c.expectedStampRejected&&c.noThirdPartyParserDependencies,'Required source host guards missing');
   assert(m.dependencies.length===0&&c.yamlProfileId===m.yamlProfileId,'Actual runtime/source YAML profile differs');
   const restored={};
@@ -246,7 +277,7 @@ function verifyRestored(out,canaryPath){
   }
   writeJson(path.join(out,'restored-verification.json'),{task:'MD-06',state:'PASS',checkedAt:new Date().toISOString(),componentVersion:m.componentVersion,
     sourceCommit:m.sourceCommit,canonicalSourceHash:m.canonicalSourceHash,parserVersion:m.parserVersion,restored,canary:c,
-    scope:'Fixed local pair + actual Generator Parse body on net10 CLR; both-repo and real Roslyn-host matrix remains IN-01'});
+    scope:'Fixed local pair and actual Roslyn compiler-host verification'});
   console.log(JSON.stringify({state:'PASS',componentVersion:m.componentVersion,parserVersion:m.parserVersion,restored}));
 }
 function checkPair(out,expectedManifestHash){
@@ -254,7 +285,8 @@ function checkPair(out,expectedManifestHash){
   assert(/^[0-9a-f]{64}$/.test(expectedManifestHash),'Require the reviewed sealed manifest SHA256');
   const manifest=fs.readFileSync(path.join(out,'pair-manifest.json'));
   assert(sha(manifest)===expectedManifestHash,'Sealed manifest hash mismatch');
-  const {state,artifacts,...metadata}=JSON.parse(manifest.toString());
+  const pair=JSON.parse(manifest.toString());
+  const {state,artifacts,...metadata}=pair;
   assert(state==='PACKED_NOT_HOST_VERIFIED','Require a sealed pair manifest');
   assert(/^[0-9a-f]{40}$/.test(metadata.sourceCommit)&&/^[0-9a-f]{64}$/.test(metadata.canonicalSourceHash),'Invalid source identity');
   assert(metadata.parserVersion==='1/'+metadata.canonicalSourceHash,'Parser identity mismatch');
@@ -272,7 +304,12 @@ function checkPair(out,expectedManifestHash){
     assert(nuspec.includes('<id>'+ids[i]+'</id>')&&nuspec.includes('<version>'+metadata.componentVersion+'</version>'),'Packaged version mismatch');
     checkLicenses(z,metadata);
     assert(z.has(metadata.readme.packagePath)&&sha(z.get(metadata.readme.packagePath))===metadata.readme.sha256,'Packaged README mismatch');
-    if(kind==='runtime')assert(sha(z.get('lib/net10.0/Syntamark.dll'))===a.assemblySha256,'Runtime assembly mismatch');
+    if(kind==='runtime'){
+      if(legacyAssemblyDigest(pair))
+        assert(assemblyDigests(z,['net10.0'])['net10.0']===a.assemblySha256,'Runtime assembly mismatch');
+      else
+        assert(equalDigests(a.assemblySha256,assemblyDigests(z,runtimeFrameworks)),'Runtime assembly mismatch');
+    }
     else for(const e of metadata.canonicalFiles){
       const relative=e.path.slice(component.length),name=relative.startsWith('Portable/')?'src/'+relative:'contracts/'+path.basename(relative);
       assert(z.has(name)&&sha(z.get(name))===e.sha256,'Packaged canonical source mismatch');
@@ -287,4 +324,4 @@ else if(action==='seal'&&args.length===1)seal(args[0]);
 else if(action==='verify-restored'&&args.length===2)verifyRestored(...args);
 else if(action==='check-pair'&&args.length===2)checkPair(...args);
 else if(action==='check-published-package'&&args.length===2)checkPublishedPackage(...args);
-else throw Error('Usage: New-ArtifactPair.mjs prepare <source SHA> <1.0.0|1.0.1|1.1.0|1.2.0|2.0.0|2.0.0-preview.N> <new absolute stage>; check-stage <stage>; seal <stage>; verify-restored <stage> <canary JSON>; check-pair <artifact directory> <manifest SHA256>; check-published-package <sealed nupkg> <published nupkg>');
+else throw Error('Usage: New-ArtifactPair.mjs prepare <source SHA> <1.0.0|1.0.1|1.1.0|1.2.0|2.0.0[-preview.N]|3.0.0[-preview.N]> <new absolute stage>; check-stage <stage>; seal <stage>; verify-restored <stage> <canary JSON>; check-pair <artifact directory> <manifest SHA256>; check-published-package <sealed nupkg> <published nupkg>');

@@ -8,7 +8,8 @@ using System.Text.Json;
 
 var runtime = typeof(Syntamark.MarkdownParser).Assembly;
 var runtimeTarget = runtime.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName;
-Check(runtimeTarget == ".NETCoreApp,Version=v10.0", "Product parser host must target net10.0.");
+Check(runtimeTarget == AppContext.TargetFrameworkName && runtimeTarget is ".NETCoreApp,Version=v10.0" or ".NETCoreApp,Version=v11.0",
+    "Product parser must target the same .NET 10 or .NET 11 framework as the test host.");
 var portableContext = new AssemblyLoadContext("MD-03 portable canary", isCollectible: true);
 portableContext.Resolving += (_, name) => AssemblyLoadContext.Default.LoadFromAssemblyName(name);
 var portable = portableContext.LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "Portable", "Syntamark.dll"));

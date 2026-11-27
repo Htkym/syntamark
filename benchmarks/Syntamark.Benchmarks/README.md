@@ -6,41 +6,49 @@
 
 ## 再実行
 
-以下は保存済みの1.x測定を再現する手順であり、旧製品の依存も当時のまま restore する。現在の依存撤廃確認には使わない。リポジトリのルートから、書き込み可能な独立 clone を作る。既存の出力を上書きしない名前を使う。
+保存済みの 1.x 測定は、当時のライブラリと runner を使って再現する。runner は当時のロックファイルに従って YamlDotNet 18.1.0 を復元する。リポジトリのルートから、書き込み可能な独立 clone を作る。出力先には新しい名前を使う。
 
 ```powershell
+git clone --shared . .local/perf-runner
+git -C .local/perf-runner checkout --detach 549d806d42c316d3c1f5ab01a30d75b5459d38a1
 git clone --shared . .local/perf-base
 git -C .local/perf-base checkout --detach de0a64272e5a75faceb1ff093d29d6bd10105984
 git clone --shared . .local/perf-helper
 git -C .local/perf-helper checkout --detach de0a64272e5a75faceb1ff093d29d6bd10105984
-git -C .local/perf-helper apply (Resolve-Path benchmarks/Syntamark.Benchmarks/Results/shared-helper/query.patch)
+git -C .local/perf-helper apply (Resolve-Path .local/perf-runner/benchmarks/Syntamark.Benchmarks/Results/shared-helper/query.patch)
 dotnet restore .local/perf-base/src/Syntamark --locked-mode
 dotnet restore .local/perf-helper/src/Syntamark --locked-mode
-dotnet build .local/perf-base/src/Syntamark -c Release --no-restore
-dotnet build .local/perf-helper/src/Syntamark -c Release --no-restore
-dotnet restore benchmarks/Syntamark.Benchmarks --locked-mode
-dotnet build benchmarks/Syntamark.Benchmarks -c Release --no-restore `
+dotnet build .local/perf-base/src/Syntamark -c Release -f net10.0 --no-restore
+dotnet build .local/perf-helper/src/Syntamark -c Release -f net10.0 --no-restore
+$runnerProject = '.local/perf-runner/benchmarks/Syntamark.Benchmarks'
+dotnet restore $runnerProject --locked-mode
+dotnet build $runnerProject -c Release -f net10.0 --no-restore `
   -p:SyntamarkAssembly="$((Resolve-Path .local/perf-base/src/Syntamark/bin/Release/net10.0/Syntamark.dll).Path)" `
   -o .local/perf-run-base
-dotnet build benchmarks/Syntamark.Benchmarks -c Release --no-restore `
+dotnet build $runnerProject -c Release -f net10.0 --no-restore `
   -p:SyntamarkAssembly="$((Resolve-Path .local/perf-helper/src/Syntamark/bin/Release/net10.0/Syntamark.dll).Path)" `
   -o .local/perf-run-helper
 $env:DOTNET_TieredCompilation = '0'
-dotnet .local/perf-run-base/Syntamark.Benchmarks.dll baseline-a de0a642 baseline-a.json
-dotnet .local/perf-run-helper/Syntamark.Benchmarks.dll helper-a de0a642+query.patch helper-a.json
-dotnet .local/perf-run-helper/Syntamark.Benchmarks.dll helper-b de0a642+query.patch helper-b.json
-dotnet .local/perf-run-base/Syntamark.Benchmarks.dll baseline-b de0a642 baseline-b.json
+dotnet .local/perf-run-base/Syntamark.Benchmarks.dll baseline-a de0a642 .local/perf-run-base/baseline-a.json
+dotnet .local/perf-run-helper/Syntamark.Benchmarks.dll helper-a de0a642+query.patch .local/perf-run-helper/helper-a.json
+dotnet .local/perf-run-helper/Syntamark.Benchmarks.dll helper-b de0a642+query.patch .local/perf-run-helper/helper-b.json
+dotnet .local/perf-run-base/Syntamark.Benchmarks.dll baseline-b de0a642 .local/perf-run-base/baseline-b.json
 ```
 
 再現時は依存パッケージのバージョンを変えない。
 
 runner の引数は `<label> <source-commit-or-label> <new-results.json>`。出力は `CreateNew` のため既存結果を上書きしない。`--snapshot` は query fixture の semantic hash だけを表示する。label/source は記録情報であり、assembly の正体は出力内の SHA-256 と合わせて確認する。
 
-新profile/構文APIを含むassembly向けには、次の別modeもある。使うDLLを `SyntamarkAssembly` に指定して別のoutputへbuildする。query A/Bの基準版de0a642は、これらのAPI/profileをまだ持たないため対象にしない。
+新しいプロファイルと構文 API の測定には、それらを備えた DLL を使う。以下の手順では現在のライブラリを使う。別の DLL を使う場合は、runner のビルドで `SyntamarkAssembly` にそのパスを指定する。
 
 ```powershell
-dotnet <runner>/Syntamark.Benchmarks.dll --syntax <source-label> <new-syntax-results.json>
-dotnet <runner>/Syntamark.Benchmarks.dll --list <source-label> <new-list-results.json>
+dotnet restore src/Syntamark --locked-mode
+dotnet build src/Syntamark -c Release -f net10.0 --no-restore
+dotnet restore benchmarks/Syntamark.Benchmarks --locked-mode
+dotnet build benchmarks/Syntamark.Benchmarks -c Release -f net10.0 --no-restore -o .local/perf-run-current
+$env:DOTNET_TieredCompilation = '0'
+dotnet .local/perf-run-current/Syntamark.Benchmarks.dll --syntax current .local/perf-run-current/syntax.json
+dotnet .local/perf-run-current/Syntamark.Benchmarks.dll --list current .local/perf-run-current/list.json
 ```
 
 `--syntax` は同じDLLの `Parse` と `ParseWithSyntax` を比較し、facts一致、node数、時間、allocation、32 documentの保持量を保存する。reflectionはsetup時だけで、timed範囲では事前に構築したdelegateを呼ぶ。`--list` はCommonMarkのlazy continuation 200/400/800行がCompleteであることを確認して測る。1600行の既定予算の結果は分類だけを保存し、timed結果に含めない。保存済みの測定結果は `Results/syntax-retention` と `Results/list-tail` にあり、source labelと実ロードassembly hashで区別する。

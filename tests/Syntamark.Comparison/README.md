@@ -2,9 +2,11 @@
 
 Markdig 1.5.1 をこのテスト project だけで使う。製品の依存や backend は変えない。
 
+リポジトリのルートで実行する。.NET 11 で動かす場合は `--framework net11.0` を指定する。
+
 ```powershell
 dotnet restore tests/Syntamark.Comparison --locked-mode
-dotnet run --project tests/Syntamark.Comparison -c Release --no-restore -- --output .local/comparison/current.json
+dotnet run --project tests/Syntamark.Comparison -c Release --framework net10.0 --no-restore -- --output .local/comparison/current.json
 ```
 
 `headings-and-resolved-links/1` は、見出しの level/decoded text/raw span と、解決済みリンク・画像の label/target/title/raw span/target span を文書順に比べる。独立に選んだ原文 token と decoded 値を期待値にする。参照定義は link use と分け、target span は定義側を指す。slug、section、code block、prose、診断、任意 substring の mapping は共通出力に含めない。

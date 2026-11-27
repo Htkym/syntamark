@@ -9,8 +9,18 @@
         "contentHash": "NtHwU5t5yKr6Gnylhs8/hlR0mOAftTFQURDz2ID8bkunxps1neOzKw0dYKKlwNuwiYIGLHjJTXK91f809Ko1ww=="
       },
       "syntamark": {
-        "type": "Project",
-        "dependencies": {}
+        "type": "Project"
+      }
+    },
+    "net11.0": {
+      "Markdig": {
+        "type": "Direct",
+        "requested": "[1.5.1, 1.5.1]",
+        "resolved": "1.5.1",
+        "contentHash": "NtHwU5t5yKr6Gnylhs8/hlR0mOAftTFQURDz2ID8bkunxps1neOzKw0dYKKlwNuwiYIGLHjJTXK91f809Ko1ww=="
+      },
+      "syntamark": {
+        "type": "Project"
       }
     }
   }

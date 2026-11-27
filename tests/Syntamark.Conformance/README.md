@@ -1,12 +1,13 @@
 # CommonMark inventory runner
 
-Run from the repository root:
+Run from the repository root with `$framework` set to `net10.0` or `net11.0`.
 
 ```powershell
+$framework = 'net10.0'
 dotnet restore tests/Syntamark.Conformance --locked-mode
-dotnet run --project tests/Syntamark.Conformance -c Release --no-restore -- --output .local/commonmark
-dotnet run --project tests/Syntamark.Conformance -c Release --no-build -- --example 191 --output .local/commonmark-191
-dotnet run --project tests/Syntamark.Conformance -c Release --no-build -- --profile commonmark/0.31.2 --syntax --output .local/commonmark-standard
+dotnet run --project tests/Syntamark.Conformance -c Release --framework $framework --no-restore -- --output .local/commonmark
+dotnet run --project tests/Syntamark.Conformance -c Release --framework $framework --no-build -- --example 191 --output .local/commonmark-191
+dotnet run --project tests/Syntamark.Conformance -c Release --framework $framework --no-build -- --profile commonmark/0.31.2 --syntax --output .local/commonmark-standard
 ```
 
 The default command inventories known differences and exits zero when the runner completes.

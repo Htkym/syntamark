@@ -3,5 +3,5 @@ namespace Syntamark.Compilation;
 
 internal static class MdParserVersion
 {
-    internal const string Value = "1/42136e5e42d027dc15b4487b4fe381b21bcaf47ab1d30fb954ec21fbff25560f";
+    internal const string Value = "1/0ea74d047f3db791c37ee5b67e8d757f3debd98379b11e8c6ef2ae9bb229711b";
 }

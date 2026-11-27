@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $Stage,
-    [ValidatePattern('^\d+(?:\.0)?$')][string[]] $SourceLanguageVersions = @('13', '15'),
+    [ValidatePattern('^\d+(?:\.0)?$')][string[]] $SourceLanguageVersions = @('14', '15'),
     [switch] $Sdk10Only
 )
 

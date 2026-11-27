@@ -13,6 +13,8 @@ var analyzer = new MarkdownTodoAnalyzer();
 var compilation = CSharpCompilation.Create("MarkdownCanary", [CSharpSyntaxTree.ParseText("class C {}")],
     [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)], new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 var host = typeof(DiagnosticAnalyzer).Assembly.GetName();
+Check(host.Version == new Version(4, 14, 0, 0)
+    && typeof(CSharpCompilation).Assembly.GetName().Version == host.Version, "Analyzer driver uses Roslyn 4.14.0");
 var raw = "\uFEFF---\r\ntitle: 😀\r\n---\r\n# TODO &amp;😀\r\n[x]()\r\n";
 raw += "\r\n<div>\r\n# TODO Hidden\r\n[bad](/wrong)\r\n</div>\r\n\r\ntext <span>**bold** [x](/u)</span>\r\n";
 var snapshot = new SnapshotFile("original.md", raw);

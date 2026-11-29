@@ -3,8 +3,12 @@
   "dependencies": {
     "net10.0": {
       "syntamark": {
-        "type": "Project",
-        "dependencies": {}
+        "type": "Project"
+      }
+    },
+    "net11.0": {
+      "syntamark": {
+        "type": "Project"
       }
     }
   }

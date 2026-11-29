@@ -8,21 +8,26 @@ inputs:
 runs:
   using: composite
   steps:
-    - shell: bash
-      run: dotnet restore tests/Syntamark.Portability --locked-mode
-    - shell: bash
-      run: dotnet run --project tests/Syntamark.Portability -c Release --no-restore
+    - name: Verify runtime and portable parser
+      shell: bash
+      run: |
+        dotnet restore tests/Syntamark.Portability --locked-mode
+        for framework in net10.0 net11.0; do
+          dotnet run --project tests/Syntamark.Portability -c Release -f "$framework" --no-restore
+        done
     - name: Inventory CommonMark and compare shared facts
       shell: bash
       run: |
         for project in tests/Syntamark.Conformance tests/Syntamark.Comparison tests/Syntamark.Safety; do
           dotnet restore "$project" --locked-mode
         done
-        dotnet run --project tests/Syntamark.Conformance -c Release --no-restore -- --syntax --revision "$GITHUB_SHA" --output .local/commonmark
-        dotnet run --project tests/Syntamark.Conformance -c Release --no-restore -- --profile commonmark/0.31.2 --syntax --strict --revision "$GITHUB_SHA" --output .local/commonmark-standard
-        dotnet run --project tests/Syntamark.Comparison -c Release --no-restore -- --output .local/comparison/current.json
-        dotnet run --project tests/Syntamark.Comparison -c Release --no-restore -- --commonmark-output .local/commonmark-comparison
-        dotnet run --project tests/Syntamark.Safety -c Release --no-restore > .local/safety.log
+        for framework in net10.0 net11.0; do
+          dotnet run --project tests/Syntamark.Conformance -c Release -f "$framework" --no-restore -- --syntax --revision "$GITHUB_SHA" --output ".local/commonmark/$framework"
+          dotnet run --project tests/Syntamark.Conformance -c Release -f "$framework" --no-restore -- --profile commonmark/0.31.2 --syntax --strict --revision "$GITHUB_SHA" --output ".local/commonmark-standard/$framework"
+          dotnet run --project tests/Syntamark.Comparison -c Release -f "$framework" --no-restore -- --output ".local/comparison/$framework/current.json"
+          dotnet run --project tests/Syntamark.Comparison -c Release -f "$framework" --no-restore -- --commonmark-output ".local/commonmark-comparison/$framework"
+          dotnet run --project tests/Syntamark.Safety -c Release -f "$framework" --no-restore > ".local/safety-$framework.log"
+        done
     - name: Verify prose through the public syntax API
       shell: bash
       run: |
@@ -38,20 +43,30 @@ runs:
         export SyntamarkAnalysis=true
         for project in benchmarks/Syntamark.Benchmarks benchmarks/Syntamark.Comparison; do
           dotnet restore "$project" --locked-mode
-          dotnet build "$project" -c Release --no-restore -p:SyntamarkAssembly="$GITHUB_WORKSPACE/src/Syntamark/bin/Release/net10.0/Syntamark.dll"
+          for framework in net10.0 net11.0; do
+            dotnet build "$project" -c Release -f "$framework" --no-restore -p:SyntamarkAssembly="$GITHUB_WORKSPACE/src/Syntamark/bin/Release/$framework/Syntamark.dll"
+          done
         done
     - name: Verify formatting
       shell: bash
       run: |
+        export Configuration=Release
         export SyntamarkAnalysis=true
-        export SyntamarkAssembly="$GITHUB_WORKSPACE/src/Syntamark/bin/Release/net10.0/Syntamark.dll"
-        for project in src/Syntamark/Syntamark.csproj tests/Syntamark.Portability/Syntamark.Portability.csproj tests/Syntamark.Conformance/Syntamark.Conformance.csproj tests/Syntamark.Comparison/Syntamark.Comparison.csproj tests/Syntamark.Roslyn.Integration/Syntamark.Roslyn.Integration.csproj tests/Syntamark.Safety/Syntamark.Safety.csproj samples/Syntamark.Prose/Syntamark.Prose.csproj benchmarks/Syntamark.Benchmarks/Syntamark.Benchmarks.csproj benchmarks/Syntamark.Comparison/Syntamark.Comparison.csproj; do
-          dotnet format style "$project" --diagnostics IDE2001 --exclude src/Syntamark/Portable/MarkdownParserVersion.g.cs --no-restore --verify-no-changes
-          dotnet format whitespace "$project" --exclude src/Syntamark/Portable/MarkdownParserVersion.g.cs --no-restore --verify-no-changes
+        verify_format() {
+          local project="$1"
+          shift
+          dotnet format style "$project" --diagnostics IDE2001 --no-restore --verify-no-changes "$@"
+          dotnet format whitespace "$project" --no-restore --verify-no-changes "$@"
+        }
+        for framework in net10.0 net11.0; do
+          export SyntamarkAssembly="$GITHUB_WORKSPACE/src/Syntamark/bin/Release/$framework/Syntamark.dll"
+          for project in src/Syntamark/Syntamark.csproj tests/Syntamark.Portability/Syntamark.Portability.csproj tests/Syntamark.Conformance/Syntamark.Conformance.csproj tests/Syntamark.Comparison/Syntamark.Comparison.csproj tests/Syntamark.Roslyn.Integration/Syntamark.Roslyn.Integration.csproj tests/Syntamark.Safety/Syntamark.Safety.csproj benchmarks/Syntamark.Benchmarks/Syntamark.Benchmarks.csproj benchmarks/Syntamark.Comparison/Syntamark.Comparison.csproj; do
+            verify_format "$project" -f "$framework" --exclude src/Syntamark/Portable/MarkdownParserVersion.g.cs
+          done
         done
+        verify_format samples/Syntamark.Prose/Syntamark.Prose.csproj --exclude src/Syntamark/Portable/MarkdownParserVersion.g.cs
         # The immutable source dependency has its own historical style; check the authored sample only.
-        dotnet format style samples/Syntamark.Roslyn/Syntamark.Roslyn.csproj --diagnostics IDE2001 --include samples/Syntamark.Roslyn/MarkdownTodoAnalyzer.cs --no-restore --verify-no-changes
-        dotnet format whitespace samples/Syntamark.Roslyn/Syntamark.Roslyn.csproj --include samples/Syntamark.Roslyn/MarkdownTodoAnalyzer.cs --no-restore --verify-no-changes
+        verify_format samples/Syntamark.Roslyn/Syntamark.Roslyn.csproj --include samples/Syntamark.Roslyn/MarkdownTodoAnalyzer.cs
     - name: Prepare a private runtime and Source pair
       if: inputs.pair-stage == ''
       shell: bash

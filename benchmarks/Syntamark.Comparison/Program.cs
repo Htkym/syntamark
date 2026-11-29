@@ -130,6 +130,7 @@ foreach (var fixture in fixtures)
 
 Sink.Value = null;
 var identity = ParseFacts(fixtures[0].Raw);
+var framework = RuntimeInformation.FrameworkDescription;
 var output = new
 {
     contract = requestedMode ? "bounded-requested-common-facts-and-roslyn-locations/1" : "bounded-common-facts-and-roslyn-locations/1",
@@ -139,7 +140,7 @@ var output = new
     engineOrder = order,
     timestampUtc = DateTime.UtcNow,
     processId = Environment.ProcessId,
-    framework = RuntimeInformation.FrameworkDescription,
+    framework,
     os = RuntimeInformation.OSDescription,
     cpu = Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER"),
     processors = Environment.ProcessorCount,
@@ -168,7 +169,7 @@ var output = new
         pipeline.MaximumNestingDepth,
         resourceStatus = "No equivalent accounting/cancellation adapter. Fixed bounded fixtures validate normally; not an adversarial resource-contract test."
     },
-    roslyn = new { packageVersion = "4.14.0", assembly = AssemblyIdentity(typeof(SourceText).Assembly), compilerHost = "Not measured. This is .NET 10 CLI application use of SourceText/Location." },
+    roslyn = new { packageVersion = "4.14.0", assembly = AssemblyIdentity(typeof(SourceText).Assembly), compilerHost = $"Not measured. The {framework} CLI application used SourceText and Location." },
     yamlRuntimeDependency = new { packageVersion = "18.1.0", usedByFixtures = false },
     validation,
     results,

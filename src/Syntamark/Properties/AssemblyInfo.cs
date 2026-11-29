@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 
 // Runtime adapters can use the legacy AST without publishing a second public AST.
 // Compiler/source-host payloads do not include this runtime-only assembly metadata.
-#if NET10_0
+#if NET10_0_OR_GREATER
 [assembly: InternalsVisibleTo("LithoSharp")]
 [assembly: InternalsVisibleTo("LithoSharp.Tests")]
 [assembly: InternalsVisibleTo("LithoSharp.MarkdigComparison")]

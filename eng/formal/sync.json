@@ -7,11 +7,8 @@
     "Directory.Build.props": "ef30254358686ca946820740c70c1db7188ae6c4",
     "eng/Verify-Formal.ps1": "bb51de78c3570ae9997865bf509f9c3d297cb054",
     "eng/formal/NuGet.Config": "a3f3aea61c8f0a0b796eb417dc4ed9a056934afb",
-    "tests/Syntamark.Safety/Syntamark.Safety.csproj": "6056b5cdf1818a21648c5e565b0c20dc010e5141",
-    "tests/Syntamark.Safety/packages.lock.json": "a8ecdb6bc6b132cc4a63ed3bbd27d6a4f4b5aee8",
-    "tests/Syntamark.Safety/Program.cs": "c1b482ed503245edfde4a4bf991c3900a33f4e47",
-    "tests/Syntamark.Safety/ResourceLimitChecks.cs": "ceb1d9573111e6c5535d9e31ed34158b9330c98f",
+    "tests/Syntamark.Safety": "47d218c9cde0080ef8747f057bce1d7b9d357485",
     ".github/workflows/component.yml": "ce4f141c17e1cd5ea59ff8461695484c96483243",
-    ".agents/skills/verify-markdown-resource-limits/SKILL.md": "02beb3bc3dc17c007d8bd416c65908d12a1f9520"
+    ".agents/skills/verify-markdown-resource-limits/SKILL.md": "0d26625b7af9624519b09f74e11f0e75c8943d6d"
   }
 }

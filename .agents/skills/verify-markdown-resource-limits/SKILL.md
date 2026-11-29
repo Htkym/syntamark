@@ -9,13 +9,13 @@ An oversized UTF-16 snapshot must return `Failed` with reason `input`, and an ex
 
 ## Run the check
 
-From the repository root with PowerShell 7, the SDK selected by `global.json`, and both .NET 10 and .NET 11 runtimes, run:
+Install PowerShell 7 and the .NET 10 and .NET 11 SDKs side by side in the same .NET installation, as CI does. An offline build with an empty NuGet cache needs both frameworks' targeting packs and the apphost packs for the current OS and architecture. Running the checks also requires both .NET runtimes. From the repository root, confirm that `dotnet --version` selects the .NET 11 SDK allowed by `global.json`, then run:
 
 ```powershell
 pwsh -NoProfile -File eng/Verify-Formal.ps1
 ```
 
-The script restores `Syntamark.Safety` in locked mode with the repository's no-source NuGet configuration, then runs `--formal` on both `net10.0` and `net11.0` within a single five-minute deadline. The `verify` matrix in `component.yml` runs the same command on push and pull requests. Record local results and CI status for the actual candidate.
+The script restores `Syntamark.Safety` in locked mode with a NuGet configuration that clears configured feeds. The SDK can still use its installed packs. The script then runs `--formal` on both `net10.0` and `net11.0` within a single five-minute deadline. The `verify` matrix in `component.yml` runs the same command on push and pull requests. Record local results and CI status for the actual candidate.
 
 ## Check coverage against the code
 
@@ -36,9 +36,9 @@ The threshold search assumes completion is monotone when one work limit rises an
 
 ## Sync revision and squash recovery
 
-The verified source revision is `f2627e4a6c3ff3f03086d1e840c612ae98be1b3e`. The [sync record](../../../eng/formal/sync.json) pins the exact Git objects for the covered Portable tree, the contract, and the build, checker and CI files verified for this change. The first source revision predates the checker. Once integrated, use the revision that matches the complete record as the sync point. Keep the record and this section up to date together.
+The initial verification used Portable source at `f2627e4a6c3ff3f03086d1e840c612ae98be1b3e`, which predates the checker. The [sync record](../../../eng/formal/sync.json) pins the complete Portable and Safety project trees, the contract, build inputs, verification script, CI workflow and this skill. The Safety tree includes files compiled by the SDK's default rules, so a new source file changes its tree ID.
 
-Check the recorded revision for a match. If the revision is missing or its files fail to match, use the following from the repository root with up-to-date `origin/main`. The comparison uses tracked Git bytes, including the whole Portable tree, so local line endings and squash commit IDs cannot affect it.
+From a checkout with an up-to-date `origin/main` and its mainline history, run the following to find the sync point. Prefer the recorded revision when it is on that history and all pinned objects match. Otherwise search the same history for the newest exact match, including a squash merge with a different commit ID.
 
 ```powershell
 $record = Get-Content -Raw eng/formal/sync.json | ConvertFrom-Json -AsHashtable
@@ -51,17 +51,18 @@ function Test-SyncBytes([string] $Revision) {
     return $true
 }
 
-$sync = $record.sourceRevision
-if (!(Test-SyncBytes $sync)) {
-    $sync = git rev-list --first-parent origin/main |
-        Where-Object { Test-SyncBytes $_ } |
-        Select-Object -First 1
+$mainline = @(git rev-list --first-parent refs/remotes/origin/main)
+if ($LASTEXITCODE -ne 0 -or !$mainline.Count) { throw 'blocked: origin/main history is unavailable' }
+if ($mainline -ccontains $record.sourceRevision -and (Test-SyncBytes $record.sourceRevision)) {
+    $sync = $record.sourceRevision
+} else {
+    $sync = $mainline | Where-Object { Test-SyncBytes $_ } | Select-Object -First 1
 }
 if (!$sync) { throw 'blocked: no main revision has all recorded Git objects' }
 $sync
 ```
 
-Use the matching revision as the sync point. A missing exact match is `blocked`. Preserve the record until the missing evidence is recovered. To advance the sync point after a verified change, record the reviewed revision and capture each tracked object with `git rev-parse "${revision}:$path"`. Review the inventory for moved, newly covered or added verification files. Keep the hash file's own contents outside its inventory.
+Use the returned commit as the baseline and inspect changes from it to the candidate across every pinned path. A missing exact match is `blocked`. Preserve the record until the missing evidence is recovered. To advance it, capture the verified objects with `git rev-parse "${revision}:$path"`. After integration, run the lookup above and record the matching mainline commit as `sourceRevision`. Keep both directory entries when updating the inventory. The sync record itself is outside the pinned paths.
 
 ## Changes, failures and releases
 

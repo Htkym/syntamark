@@ -514,7 +514,7 @@ internal static class MdYamlParser
                 probe++;
             if (contentIndent < 0)
                 contentIndent = probe < lines.Count && lines[probe].Indent > parentIndent ? lines[probe].Indent : parentIndent + 1;
-            var pieces = new List<(string Text, bool MoreIndented, bool HasBreak)>();
+            var pieces = new List<(int Start, int Length, bool MoreIndented, bool HasBreak)>();
             var contentUnits = 0;
             var end = lines[firstLine - 1].End;
             while (line < lines.Count)
@@ -528,28 +528,29 @@ internal static class MdYamlParser
                 CheckScalar(checked(contentUnits + current.ContentEnd - from), start);
                 if (pieces.Count >= options.MaxNodes)
                     throw new Stop("nodes", "YAML block scalar line limit exceeded.", current.Start);
-                var text = raw.Substring(from, current.ContentEnd - from);
-                contentUnits += text.Length;
-                pieces.Add((text, !blank && current.Indent > contentIndent, current.End > current.ContentEnd));
+                var length = current.ContentEnd - from;
+                contentUnits += length;
+                pieces.Add((from, length, !blank && current.Indent > contentIndent, current.End > current.ContentEnd));
                 end = current.End;
                 line++;
             }
             var value = new StringBuilder();
             for (var i = 0; i < pieces.Count; i++)
             {
-                Scan(pieces[i].Text.Length);
-                value.Append(pieces[i].Text);
-                if (pieces[i].HasBreak)
+                var piece = pieces[i];
+                Scan(piece.Length);
+                value.Append(raw, piece.Start, piece.Length);
+                if (piece.HasBreak)
                 {
-                    var fold = folded && i + 1 < pieces.Count && pieces[i].Text.Length != 0
-                        && pieces[i + 1].Text.Length != 0 && !pieces[i].MoreIndented && !pieces[i + 1].MoreIndented;
+                    var fold = folded && i + 1 < pieces.Count && piece.Length != 0
+                        && pieces[i + 1].Length != 0 && !piece.MoreIndented && !pieces[i + 1].MoreIndented;
                     // A blank line between ordinary folded lines represents one retained line break.
                     var beforeBlank = false;
-                    if (folded && pieces[i].Text.Length != 0 && i + 1 < pieces.Count
-                        && pieces[i + 1].Text.Length == 0 && !pieces[i].MoreIndented)
+                    if (folded && piece.Length != 0 && i + 1 < pieces.Count
+                        && pieces[i + 1].Length == 0 && !piece.MoreIndented)
                     {
                         var nextText = i + 2;
-                        while (nextText < pieces.Count && pieces[nextText].Text.Length == 0)
+                        while (nextText < pieces.Count && pieces[nextText].Length == 0)
                             nextText++;
                         beforeBlank = nextText < pieces.Count && !pieces[nextText].MoreIndented;
                     }

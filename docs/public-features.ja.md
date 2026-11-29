@@ -28,9 +28,9 @@ Syntamark の公開機能と、対応する英語・日本語の説明を示し�
 <a id="packages"></a>
 ## runtime と compiler host 向け Source
 
-導入例は [README](../README.md) を参照してください。両 package は同じ Markdown・YAML 実装を使い、内容を固定した同じバージョンの組として提供します。runtime package は .NET 10 で `Syntamark` を公開します。Source は `SyntamarkIncludeSource=true` の netstandard2.0/C# 13 の利用側へ internal な portable `Syntamark.Compilation` 型を追加します。`SyntamarkSourceVersion` は package reference と同じ正確なバージョンへ固定してください。Source には runtime の公開 facade と friend assembly 宣言は含みません。adapter と host への接続は利用側で行い、runtime の公開型名を Source の entry point として使うことはできません。
+3.0.0 の runtime package は .NET 10 と .NET 11 で `Syntamark` を公開します。両 package は同じネイティブの Markdown・YAML 実装を使い、内容を固定した同じバージョンの組として提供します。`SyntamarkIncludeSource=true` を指定すると、Source は internal な `Syntamark.Compilation` 型を利用側のコンパイルへ追加します。C# 14 以降を使用し、`SyntamarkSourceVersion` を package reference と同じ正確なバージョンへ固定してください。ローカルの検証行列では `netstandard2.0`、`net10.0`、`net11.0` と C# 14・15 の組み合わせを確認しています。adapter と host への接続は利用側で行います。[導入](../README.md#導入) ・ [SDK 要件と移行](migration-v3.ja.md)
 
-[Roslyn サンプル](../samples/Syntamark.Roslyn/) は cancellation token を使って一つの `AdditionalText` snapshot を読み、その同じ snapshot で診断位置を求めます。対象の Roslyn API は 4.14.0 で、API の参照バージョン、source をビルドする compiler、analyzer を実行する host は別の条件です。読み取り不能、編集、削除、rename の例を含みます。サンプルの `SMC000` は parser の状態、`SMC001` は TODO を含む見出し、`SMC002` は読み取り不能を示します。IDE、Visual Basic、.NET Framework の compiler host、最低 SDK の互換性を保証するものではありません。Syntamark 本体は Roslyn に依存しません。組や expected parser stamp を更新する前に[移行ガイド](migration-v2.ja.md)を参照してください。
+Roslyn サンプルは cancellation token を使って一つの `AdditionalText` snapshot を読み、その同じ snapshot で診断位置を求めます。analyzer は `netstandard2.0` を対象とし、引き続き Roslyn API 4.14.0 を参照します。host 側の検査は .NET CLI と analyzer driver を対象とし、読み取り不能、編集、削除、rename の例を含みます。サンプルの `SMC000` は parser の状態、`SMC001` は TODO を含む見出し、`SMC002` は読み取り不能を示します。[Roslyn 統合](roslyn-integration.ja.md)
 
 <a id="profiles"></a>
 ## Markdown の文法と profile
@@ -142,9 +142,11 @@ Yomiyasu は先頭 BOM を1個除去し、CRLF/CR を LF へ正規化し、Pytho
 
 結果は scope・source・version、text hash、parser stamp、Markdown/YAML profile、実効 options を識別します。全 facts の契約は `2.0`、選択解析は `analysis/2`、analysis schema は1です。header-only scan は別の契約です。cache は入力 snapshot、parser・契約・profile・options、要求した選択情報の `AnalysisHash` で識別し、`OptionsHash` だけで共用しないでください。Body mode と recovery は実効的な識別を変える場合があります。native YAML 契約への移行時は1.x の結果を無効にしてください。部分的、不明、未要求、取得不能は、対象がないという成功結果ではありません。[portable の安全性検査](../tests/Syntamark.Safety/)は製品への依存を増やさず、制限とキャンセルを検査します。
 
+資源制限の検査では入力の拒否、処理予算による停止、セッションで段落を再利用する際の予算再生を確かめています。[検証ガイド](formal-verification.ja.md)
+
 <a id="measurement"></a>
 ## 測定と移行
 
-[benchmark project](../benchmarks/)は条件を明示した入力で解析、構文、投影の位置対応、行位置を測定します。profile、出力、package、process 設定、baseline を揃えて比較し、経過時間、割り当て量、保持メモリを別々に測定してください。session の論理 counter は高速化の証拠にはならず、新しい YAML・構文の処理と既存処理のリグレッションは区別します。[benchmark の実行方法](../benchmarks/Syntamark.Benchmarks/README.md)と[測定条件](performance.md)を参照してください。
+[benchmark project](../benchmarks/)は条件を明示した入力で解析、構文、投影の位置対応、行位置を測定します。profile、出力、package、process 設定、baseline を揃えて比較し、経過時間、割り当て量、保持メモリを別々に測定してください。session の論理 counter は高速化の証拠にはならず、新しい YAML・構文の処理と既存処理のリグレッションは区別します。[benchmark の実行方法](../benchmarks/Syntamark.Benchmarks/README.md)と[測定条件](performance.ja.md)を参照してください。
 
-major 更新の依存、profile、脚注、位置対応、編集の変更は[英日対応の移行ガイド](migration-v2.ja.md)を参照してください。package version、parser stamp、profile identifier、contract version、options schema は別の識別子です。private な候補や stable の検証は正式公開を意味しません。正式に発行された組へ切り替えるときは runtime/Source の参照と expected stamp を同時に更新してください。
+検証を通した 3.0.0 の組を採用するときは、両方の package 参照と expected parser stamp を同時に更新してください。package version、parser stamp、profile identifier、contract version、options schema は別の識別子です。従来の依存関係、profile、脚注、位置対応、編集の変更は 2.0 のガイドで説明しています。[3.0.0 への移行](migration-v3.ja.md) ・ [2.0 への移行](migration-v2.ja.md)

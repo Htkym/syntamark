@@ -6,7 +6,7 @@ An input larger than the UTF-16 limit must return `Failed` with reason `input`. 
 
 ## Run from the repository root
 
-Install PowerShell 7, the .NET SDK selected by `global.json`, and the .NET 10 and .NET 11 runtimes. Run the same command on Windows, Linux or macOS.
+Install PowerShell 7. As in CI, install the .NET 10 SDK and a .NET 11 SDK that satisfies `global.json` in the same .NET installation. The `dotnet` command needs local access to the runtimes, targeting packs and apphost packs required to build and run `net10.0` and `net11.0`. Run the same command on Windows, Linux or macOS.
 
 ```powershell
 pwsh -NoProfile -File eng/Verify-Formal.ps1
@@ -28,6 +28,6 @@ When changing the checker, run the clean check, temporarily remove the scan char
 
 ## Maintain the check
 
-Run the project skill when changing covered code. Run `/maintain-formal-verification-skill` after a merged change that skipped verification, after an SDK or TFM upgrade, and before issuing an official pair through `component.yml`. The project skill includes the maintenance steps and the exact-byte recovery procedure for a squash merge. It can be used on its own.
+Run the project skill when changing covered code. Run `/maintain-formal-verification-skill` after a merged change that skipped verification, after an SDK or TFM upgrade, and before issuing an official pair through `component.yml`. The project skill includes the maintenance steps and can be used on its own. After a squash merge, use the skill to find a sync revision in the history of an up-to-date `origin/main`. The commit's tracked Git objects must match every entry in the sync record. Record `blocked` if no commit matches.
 
 Record `in sync`, `updated`, `bug` or `blocked`. Advance the sync revision only when the evidence supports it. If covered files changed after synchronization, require `in sync` or `updated` before issuing the pair. Stop issuance for a `bug` and get the user decision through the initiating agent. Merge verification updates before issuance and keep them in a PR separate from any product fix. Include the verification command in future Herdr checks for units that edit covered files. [Project verification skill](../.agents/skills/verify-markdown-resource-limits/SKILL.md)

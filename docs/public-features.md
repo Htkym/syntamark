@@ -28,9 +28,9 @@ This guide maps Syntamark's public features to the same English and Japanese exp
 <a id="packages"></a>
 ## Runtime and compiler-host Source
 
-Use the installation examples in the [README](../README.en.md). Both packages use the same native Markdown/YAML implementation and immutable version pair. The runtime package exposes `Syntamark` on .NET 10. Source adds internal portable `Syntamark.Compilation` types to a netstandard2.0/C# 13 consumer when `SyntamarkIncludeSource=true`; pin `SyntamarkSourceVersion` to the exact package reference. Source contains no runtime public facade or assembly-friend declarations. Its consumer owns adapters and host integration; runtime public type names are not the Source entry points.
+The 3.0.0 runtime package exposes `Syntamark` on .NET 10 and .NET 11. Both packages use the same native Markdown and YAML implementation and share an immutable version pair. With `SyntamarkIncludeSource=true`, Source adds internal `Syntamark.Compilation` types to the consumer's compilation. Use C# 14 or later and pin `SyntamarkSourceVersion` to the exact package reference. The verified local Source matrix covers `netstandard2.0`, `net10.0` and `net11.0` with C# 14 and 15. The consumer owns its adapter and host integration. [Installation](../README.en.md#installation) · [SDK requirements and migration](migration-v3.md)
 
-The [Roslyn sample](../samples/Syntamark.Roslyn/) reads one `AdditionalText` snapshot with its cancellation token and uses that same snapshot for diagnostics. It targets Roslyn API 4.14.0; API reference version, source compiler and analyzer execution host are distinct conditions. It includes unreadable-input, edit, delete and rename cases. The sample's `SMC000` reports parser state, `SMC001` reports a heading containing TODO, and `SMC002` reports unreadable input. No IDE, Visual Basic, .NET Framework compiler-host or minimum-SDK compatibility is implied. Syntamark itself has no Roslyn dependency. See [migration](migration-v2.md) before updating a pair or expected parser stamp.
+The Roslyn sample reads one `AdditionalText` snapshot with its cancellation token and uses that same snapshot for diagnostics. The analyzer targets `netstandard2.0` and still references Roslyn API 4.14.0. The host checks cover the .NET CLI and analyzer driver, including unreadable-input, edit, delete and rename cases. The sample's `SMC000` reports parser state, `SMC001` reports a heading containing TODO, and `SMC002` reports unreadable input. [Roslyn integration](roslyn-integration.md)
 
 <a id="profiles"></a>
 ## Markdown grammar and profiles
@@ -142,9 +142,11 @@ Directive diagnostics `LMD020`-`LMD024` are described in the [syntax guide](synt
 
 Results identify scope/source/version, text hash, parser stamp, Markdown/YAML profiles and effective options. Full facts use contract `2.0`; selected analysis uses `analysis/2`, with analysis schema 1. Header-only scan has its own contract. Cache by input snapshot, parser/contract/profile/options and selected request (`AnalysisHash`), not `OptionsHash` alone. Body mode and recovery can change effective identities. Invalidate 1.x results on migration to the native YAML contract. Partial, unknown, unrequested and unavailable are not successful absence. The [portable safety checks](../tests/Syntamark.Safety/) exercise bounded and canceled parsing without introducing a production dependency.
 
+The resource-limit check exercises input rejection, work-budget stops and budget replay when sessions reuse paragraphs. [Verification guide](formal-verification.md)
+
 <a id="measurement"></a>
 ## Measurement and migration
 
 The [benchmark projects](../benchmarks/) measure parsing, syntax, projection mapping and line lookup on declared inputs. Compare equivalent profiles, outputs, packages, process configuration and baselines; collect elapsed time, allocations and retained memory separately. Logical session counters do not establish a speedup, and new YAML/syntax work must be distinguished from regressions. See the [benchmark invocation guide](../benchmarks/Syntamark.Benchmarks/README.md) and [measurement notes](performance.md).
 
-Use the [paired migration guide](migration-v2.md) for the major-version dependency, profile, footnote, mapping and editing changes. Package version, parser stamp, profile identifier, contract version and options schema are separate identities. A private candidate or private stable verification does not establish formal publication; update runtime/Source references and expected stamps together when adopting an issued pair.
+When adopting a verified 3.0.0 pair, update both package references and any expected parser stamp together. Package version, parser stamp, profile identifier, contract version and options schema are separate identities. The 2.0 guide covers the earlier dependency, profile, footnote, mapping and editing changes. [Migration to 3.0.0](migration-v3.md) · [Migration to 2.0](migration-v2.md)

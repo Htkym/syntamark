@@ -14,6 +14,10 @@ pwsh -NoProfile -File eng/Verify-Formal.ps1
 
 The command performs a locked restore using the repository's NuGet configuration with no package feeds and runs the Safety executable on `net10.0` and `net11.0`. It has five minutes total and reports failure with a nonzero exit code. The `component.yml` verification matrix uses it on push and pull requests. Check the status for your PR separately from a local result.
 
+## Recorded 3.0.0 candidate result
+
+The accepted SM-07 review (A10) confirmed that the local Windows check passed on both target frameworks, failed on both after removing the scan charge from `MdParagraphReuse.TryParse`, and passed again after restoration. At a limit of 1,579 scan units, the mutation let the edited session report `Complete` while a fresh parse reported `Partial` with a `resource/scan` diagnostic. The restored source and both assemblies matched their clean hashes. The check found no counterexample in unmodified code within the tested corpus. Hosted CI and POSIX execution were still pending in the review. [Mutation record](../eng/formal/sm07-mutation.json)
+
 ## What the check exercises
 
 The harness compiles the Portable C# source directly and runs it in all three supported Markdown profiles. It reuses the option, input, work-budget, cancellation and adversarial checks from `Syntamark.Safety`. The existing xorshift32 generator resets seed `0x534d3038` per profile and generates 32 strings of 128 UTF-16 code units each. The longest fixed scan fixture is 4,102 code units.

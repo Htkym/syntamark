@@ -1,21 +1,31 @@
-# 問い合わせと構文保持の費用
+# Performance
 
-facts だけが必要な場合は `MarkdownParser.Parse`、構文を探索する場合は `MarkdownParser.ParseWithSyntax` を使う。構文 view は追加の node と元の文字列を保持し、構築にも時間と割り当てが必要になる。保持した node を解放するまで、その文書の元文字列も保持される。
+## 3.0.0 allocation measurements
 
-## mapping と行位置
+The accepted local SM-04 run (A8) measured the three retained changes against the rebuilt 2.0.0 baseline (`47c997f`). Each fixture saved the same number of allocated bytes per operation in all eight rounds on .NET 10.0.15 and .NET 11.0.0. The time ratios compare the candidate with the two baseline deployments on the same runtime. [Raw samples and decisions](../benchmarks/Syntamark.Benchmarks/Results/sm04/measurements.json)
 
-`MarkdownTextProjection.Map(RawSpan)` は decoded 範囲に対応する raw fragment と精度を返す。escape、entity、改行正規化などを含む範囲は `CoveringTokens`、対応が一部だけ分かる範囲は `Partial`、対応が不明な範囲は `Unknown` となり得る。結果の精度や fragment を確認せず、一つの連続した原文位置へ置き換えない。
+| Retained change and fixture | Bytes saved per operation on each runtime | .NET 10 median time ratio | .NET 11 median time ratio |
+|---|---:|---:|---:|
+| Reuse line text for space-only indentation (`nested-indentation`) | 33,029.6 | 0.967 | 0.979 |
+| Slice plain table cells directly and build escaped cells on demand (`gfm-table`) | 5,440 | 0.964 | 0.983 |
+| Append YAML block scalar content using offsets (`yaml-scalars`) | 8,192 | 0.853 | 0.892 |
 
-`Map` は問い合わせごとに segment の内部 DTO を作り直さずに処理する。問い合わせ結果自体には割り当てがあり、割り当てが常に0になる API ではない。
+The Release measurements ran in eight interleaved fresh-process rounds on one Windows host with tiered compilation disabled. The 2.0.0 baseline predates `net11.0`, so both controls used identical copies of its `net10.0` binary under each runtime. The candidate used its matching asset for each runtime. Each round divided the candidate time by the geometric mean of the two baseline times. Across 40 workloads per runtime, no median candidate slowdown exceeded the largest per-round timing spread for that workload's baseline copies. CPU snapshots ranged from roughly 40% to 100%, and the largest same-binary timing ratios were 3.45× on .NET 10 and 3.35× on .NET 11. The allocation savings apply to these fixtures. The timing results leave smaller regressions unresolved.
 
-`MarkdownDocument.GetLinePosition(int)` は raw UTF-16 offset を行・列へ変換する。raw offset は0始まり、返す行・列はいずれも1始まりである。CRLF の LF の位置は従来の公開契約に従い次行の1列目となる。
+Allocation savings and conformance parity supported the three retained changes. The `SearchValues` and `GeneratedRegex` trials showed zero measured allocation savings and were left out. The accepted timing conclusion uses A8; earlier timing trials are historical. Strict CommonMark passed 652 of 652 examples on both runtimes and with the separate `netstandard2.0` build. The default compatibility profile had the same results as the baseline across all tested builds (521 passed, 129 failed, 2 not observable). These are local results for the measured code.
 
-行位置の最初の非0 offset の問い合わせは入力を走査し、2回目に文書専用の行 index を作る。offset 0 だけの問い合わせでは index を作らない。初回や index 作成時には費用がかかり、index 作成後は反復した検索の再走査を減らせる。index は文書とともに保持され、global cache は使わない。
+For fixture definitions and runner options, see the [query and syntax benchmark](../benchmarks/Syntamark.Benchmarks/README.md) and the [bounded Markdig comparison](../benchmarks/Syntamark.Comparison/README.md).
 
-## 費用の選び方
+## Syntax retention
 
-構文 view と行 index は用途に応じて利用する。問い合わせを一度しか行わない場合や小さな文書では、初期化費用に見合う改善があるとは限らない。速度・割り当て・保持メモリは入力、問い合わせ範囲、profile、runtime によって変わる。
+Use `MarkdownParser.Parse` when you need facts and `MarkdownParser.ParseWithSyntax` when you need to traverse syntax. The syntax view allocates additional nodes and takes time to build. Retaining a node can keep the original input string alive.
 
-`ParseWithSyntax` は追加の node に output budget、構築の走査に scan budget を使う。同じ入力と予算でも、facts だけの解析より先に停止する場合がある。停止時は `Facts.Status` と diagnostics を確認し、null の `Root` を成功した空の木として扱わない。
+`ParseWithSyntax` charges the output budget for additional nodes and the scan budget for building the view. With the same input and limits, it can stop earlier than a facts-only parse. Inspect `Facts.Status` and diagnostics before interpreting a null `Root`. [Syntax view](syntax-design.en.md) · [Resource limits](safety.md)
 
-構文 view は性能改善のための entry point ではない。利用方法と保持範囲は [構文 view](syntax-design.md)、解析上の制約は [profile](profile-design.md)を参照。
+## Mapping and line lookup
+
+`MarkdownTextProjection.Map(RawSpan)` maps a decoded range to raw fragments and reports its precision. A range spanning escapes, entities or newline normalization can return `CoveringTokens`. Incomplete or unavailable mappings can return `Partial` or `Unknown`. Inspect the fragments and precision before choosing a source range for an edit. The lookup reuses internal segment data, and the result can allocate.
+
+`MarkdownDocument.GetLinePosition(int)` converts a zero-based raw UTF-16 offset to a one-based line and column. The offset of the LF in CRLF maps to column 1 of the next line. The first nonzero lookup scans the input. A second nonzero lookup builds a line index for that document. Offset 0 alone leaves the index unbuilt. The index stays with the document and reduces repeated scanning after construction.
+
+Which costs matter depends on the document, query range, profile and runtime. A single lookup or a small document may gain little from an index. Measure elapsed time, allocations and retained memory separately.

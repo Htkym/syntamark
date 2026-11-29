@@ -1,44 +1,44 @@
-# Roslyn の AdditionalFiles から使う
+# Use Syntamark with Roslyn AdditionalFiles
 
-[`samples/Syntamark.Roslyn`](../samples/Syntamark.Roslyn/) は `.md` を `AdditionalFile` として受け取り、`TODO` を含む見出しに警告を出す analyzer の例です。Syntamark の core は Roslyn に依存しません。
+The sample analyzer reads Markdown as a Roslyn `AdditionalFile` and reports a warning for headings that contain `TODO`. The analyzer supplies the Roslyn adapter. Syntamark itself has no Roslyn dependency. [Sample project](../samples/Syntamark.Roslyn/)
 
-## source package と実行環境
+## Source package and host requirements
 
-sample は `netstandard2.0`、C# 13、Roslyn API `4.14.0` を使います。標準の実行では作業中の `Portable/**/*.cs` を直接取り込みます。候補 package の消費を検査するときは `SyntamarkCandidateMode=true`、`SyntamarkIncludeSource=true` と正確な `SyntamarkSourceVersion` を指定し、package と source のバージョンを照合します。以下の実行例では候補バージョン `2.0.0-preview.2026111303` を使います。利用する候補のバージョンに置き換え、正式公開済みのバージョンとは区別してください。
+The analyzer targets `netstandard2.0`, compiles with C# 14 and references `Microsoft.CodeAnalysis.Common` 4.14.0. Use a .NET 10 or newer SDK to compile 3.0.0 Source with C# 14 or later. The repository's integration harness uses SDK `11.0.100` as specified in `global.json` and runs on `net10.0` and `net11.0`. Keep the Roslyn API reference, the SDK compiler and the analyzer's execution host distinct when checking compatibility. [SDK requirements and the C# 13 diagnostic](migration-v3.md)
 
-source package は portable source を analyzer assembly に一度だけ取り込みます。runtime の公開 facade と friend metadata は含みません。利用側から internal entry を呼びます。native YAML の実装も同じ source に含まれ、YamlDotNet DLL の配置や参照は不要です。Roslyn 自身の DLL は重複投入しません。
+By default, the sample compiles `Portable/**/*.cs` from the checkout. Candidate mode selects `Syntamark.Source`, enables `SyntamarkIncludeSource` and pins `SyntamarkSourceVersion` to the exact package version. Portable Markdown and native YAML compile directly into the analyzer assembly without requiring YamlDotNet. Call the internal `Syntamark.Compilation` API from your adapter. Leave Roslyn assemblies to the host.
 
-検証スクリプトは CLI build と Roslyn の analyzer driver を対象にします。API の参照バージョン、source をビルドする compiler、analyzer の実行 host は別の条件です。IDE、下位 SDK、Visual Basic、.NET Framework の compiler host は未確認です。
+The script checks the CLI compiler and the Roslyn analyzer driver. IDE integration, Visual Basic and .NET Framework compiler hosts are outside this matrix.
 
-## snapshot と診断位置
+## Snapshots and diagnostic positions
 
-`AdditionalText.GetText(cancellationToken)` で得た同じ snapshot を一度 `ToString()` して解析し、`snapshot.Lines.GetLinePositionSpan()` で診断位置に変換します。disk は読み直しません。raw は snapshot 内の UTF-16 位置であり、ファイルの byte offset ではありません。Roslyn の `SourceText` と `Syntamark.Compilation.SourceText` は別の型です。
+Call `AdditionalText.GetText(cancellationToken)` and convert the returned snapshot to a string once. Use `snapshot.Lines.GetLinePositionSpan()` on that same snapshot for diagnostics. Raw offsets count UTF-16 code units in the snapshot. Roslyn's `SourceText` and `Syntamark.Compilation.SourceText` are distinct types.
 
-読めない追加ファイルは `SMC002` とし、空文書とは区別します。sample の scope は固定値、source ID は渡された path を使い、case や相対 path は正規化しません。
+The sample reports `SMC002` for an unreadable file. It uses a fixed scope ID and takes the source ID from the path supplied by Roslyn, preserving case and relative paths.
 
-構文を使う経路では `commonmark/0.31.2` と `MdParser.Analyze` に必要な `MdAnalysisParts` を指定し、一回の解析から選択した facts と internal syntax を得ます。Heading を探索し、raw range に一致する見出し facts の decoded text を検査します。予算停止などで tree を取得できない場合、構文を必要とするルールを抑制します。Partial/Failed から構文の不在を推測しません。
+The syntax-based rule calls `MdParser.Analyze` with the `commonmark/0.31.2` profile and requests the needed `MdAnalysisParts`. It finds heading nodes and matches their raw ranges to heading facts, then checks the decoded text. When syntax is unavailable after a budget stop, the sample skips the rule that requires it. Treat `Partial` and `Failed` as incomplete evidence.
 
-decoded 見出しの `Map` が返す raw fragment のうち、最初を診断の主位置、残りを `additionalLocations` に使います。quote prefix などの隙間を含む単一範囲には広げません。`Unknown` に精密な位置を付けず、`CoveringTokens` の警告に自動修正は付けません。
+Use the first fragment from the heading projection's `Map` result as the primary location and the remaining fragments as `additionalLocations`. Keep the fragments separate so the diagnostic excludes gaps such as quote prefixes. Use mapping precision when offering locations or fixes. The sample provides no precise position for `Unknown` and offers no automatic fix for `CoveringTokens`.
 
-`SMC000` は parser version、status、profile、構文・HTML node 数、YAML の状態と `native-yaml/1` を示します。sample の互換 profile による別解析は native YAML と front matter の確認用です。標準 profile の facts と syntax を別々に解析する処理ではありません。CommonMark の front matter は `Absent` とし、互換 profile の YAML の状態と区別します。
+`SMC000` reports the parser stamp, parse status, profile, syntax and HTML node counts, and YAML state. A separate compatibility-profile probe checks native YAML (`native-yaml/1`) and front matter. The CommonMark parse reports front matter as `Absent`.
 
-## サンプルの実行
+## Run the integration checks
 
-PowerShell 7 で実行します。
+From the repository root, use PowerShell 7 with the .NET 10 and .NET 11 runtimes and build packs installed.
 
 ```powershell
 pwsh -File tests/Syntamark.Roslyn.Integration/Verify.ps1
 ```
 
-候補 package を検査する場合は、同じ候補の manifest に記録された parser version と feed を渡します。
+To test a local 3.0.0 pair, replace `/path/to/verified-pair` with the directory containing `pair-manifest.json` and the `feed` directory. The script checks that the compiler loaded the parser stamp from that manifest.
 
 ```powershell
-$prepared = Get-Content /path/to/prepared.json -Raw | ConvertFrom-Json
-pwsh -File tests/Syntamark.Roslyn.Integration/Verify.ps1 -CandidateVersion 2.0.0-preview.2026111303 -CandidateFeed /path/to/candidate-feed -ExpectedParserVersion $prepared.metadata.parserVersion
+$pair = '/path/to/verified-pair'
+$feed = Join-Path $pair 'feed'
+$manifest = Get-Content -LiteralPath (Join-Path $pair 'pair-manifest.json') -Raw | ConvertFrom-Json
+pwsh -File tests/Syntamark.Roslyn.Integration/Verify.ps1 -CandidateVersion 3.0.0 -CandidateFeed "$feed" -ExpectedParserVersion $manifest.parserVersion
 ```
 
-`prepared.json` と feed のパスを実際の候補の配置へ置き換えてください。スクリプトは manifest の `metadata.parserVersion` を実際に compiler が読み込んだ stamp と照合します。
+The checks cover edits that remove a warning, deletion, renaming, files that cease to match `.md`, unreadable input, resource stops and cancellation. The local candidate result covers those cases on the tested CLI and driver. Formal issuance and public package availability have separate records.
 
-snapshot の編集後に古い警告を残さず、削除・rename・`.md` 対象外化・読込不能・資源制限・キャンセルを扱う例を含みます。parser の各段階でのキャンセル応答、IDE の live diagnostics、全種類の options 変更、最低 SDK は未確認です。
-
-API の詳細: [AdditionalText.GetText](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.additionaltext.gettext?view=roslyn-dotnet-4.14.0)、[RegisterAdditionalFileAction](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.diagnostics.analysiscontext.registeradditionalfileaction?view=roslyn-dotnet-4.14.0)、[Location.Create](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.location.create?view=roslyn-dotnet-4.14.0)。
+[AdditionalText.GetText](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.additionaltext.gettext?view=roslyn-dotnet-4.14.0) · [RegisterAdditionalFileAction](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.diagnostics.analysiscontext.registeradditionalfileaction?view=roslyn-dotnet-4.14.0) · [Location.Create](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.location.create?view=roslyn-dotnet-4.14.0)

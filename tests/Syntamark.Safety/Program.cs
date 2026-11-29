@@ -4,7 +4,11 @@ using System.Text.Json;
 using Syntamark.Compilation;
 
 var checks = 0;
-foreach (var profile in new[] { "lithosharp-markdown/1", "commonmark/0.31.2" })
+var formal = args is ["--formal"];
+string[] profiles = formal
+    ? ["lithosharp-markdown/1", "commonmark/0.31.2", "syntamark-docs/2"]
+    : ["lithosharp-markdown/1", "commonmark/0.31.2"];
+foreach (var profile in profiles)
 {
     foreach (var reason in new[] { "input", "output", "depth", "scan" })
         foreach (var invalid in new[] { 0, -1 })
@@ -22,8 +26,23 @@ foreach (var profile in new[] { "lithosharp-markdown/1", "commonmark/0.31.2" })
     CheckBoundary(profile, "depth", "> > > nested\n", 200);
     CheckCancellation(profile);
     CheckAdversarial(profile);
+    if (formal)
+    {
+        try
+        {
+            ResourceLimitChecks.RunSessions(profile);
+        }
+        catch (InvalidOperationException failure)
+        {
+            Console.Error.WriteLine(failure);
+            return 1;
+        }
+    }
 }
-Console.WriteLine($"SM08 direct Portable-source safety checks PASS ({checks} parsed documents, two profiles).");
+Console.WriteLine(formal
+    ? $"Markdown resource verification PASS ({checks} direct parses, {profiles.Length} profiles)."
+    : $"SM08 direct Portable-source safety checks PASS ({checks} parsed documents, two profiles).");
+return 0;
 
 MdOptions Options(string profile, string? reason = null, int limit = 0) => new(
     maxInputUtf16: reason == "input" ? limit : 1048576,
@@ -66,16 +85,7 @@ void CheckBoundary(string profile, string reason, string raw, int upper)
 {
     // Discover the observable boundary rather than copying implementation counters into a golden value.
     Check(Parse(raw, profile, reason, upper).Status == MdParseStatus.Complete, $"{profile}/{reason}: fixture cannot complete with the generous bound.");
-    var low = 1;
-    var high = upper;
-    while (low < high)
-    {
-        var middle = low + (high - low) / 2;
-        if (Parse(raw, profile, reason, middle).Status == MdParseStatus.Complete)
-            high = middle;
-        else
-            low = middle + 1;
-    }
+    var low = ResourceLimitChecks.MinimumComplete(upper, limit => Parse(raw, profile, reason, limit).Status == MdParseStatus.Complete);
     Check(low > 1, $"{reason}: fixture did not exercise the limit.");
     var stopped = Parse(raw, profile, reason, low - 1);
     Check(stopped.Status == MdParseStatus.Partial && stopped.Diagnostics.Count(d => d.Origin == "resource" && d.Reason == reason) == 1,

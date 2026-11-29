@@ -11,8 +11,6 @@ internal enum MdInputKind { Document, Body }
 
 internal sealed class MdOptions
 {
-    private string? hash;
-
     internal MdOptions(int maxInputUtf16 = 1048576, int maxOutputItems = 131072,
         int maxNestingDepth = 200, int maxScanUnits = 16777216,
         string profileId = "lithosharp-markdown/1", int optionsSchemaVersion = 1)
@@ -64,7 +62,7 @@ internal sealed class MdOptions
     {
         get
         {
-            var cached = Volatile.Read(ref hash);
+            var cached = Volatile.Read(ref field);
             if (cached is not null)
                 return cached;
             var recovery = InputKind == MdInputKind.Document && FrontMatterRecovery == MdFrontMatterRecovery.TreatAsBody && !IsCommonMark
@@ -76,7 +74,7 @@ internal sealed class MdOptions
                 + ",\"maxScanUnits\":" + MaxScanUnits.ToString(CultureInfo.InvariantCulture)
                 + ",\"optionsSchemaVersion\":" + OptionsSchemaVersion.ToString(CultureInfo.InvariantCulture)
                 + ",\"profileId\":\"" + ProfileId + "\"}");
-            return Interlocked.CompareExchange(ref hash, computed, null) ?? computed;
+            return Interlocked.CompareExchange(ref field, computed, null) ?? computed;
         }
     }
 }

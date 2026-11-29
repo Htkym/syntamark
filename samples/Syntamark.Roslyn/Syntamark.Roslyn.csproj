@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
-    <LangVersion>13.0</LangVersion>
+    <LangVersion>14.0</LangVersion>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <SyntamarkIncludeSource Condition="'$(SyntamarkCandidateMode)' == 'true'">true</SyntamarkIncludeSource>
-    <SyntamarkSourceVersion Condition="'$(SyntamarkSourceVersion)' == ''">2.0.0-preview.2026111303</SyntamarkSourceVersion>
+    <SyntamarkSourceVersion Condition="'$(SyntamarkSourceVersion)' == ''">3.0.0</SyntamarkSourceVersion>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <!-- This non-shipping canary declares only its tested C# host and has no analyzer release history. -->

@@ -1,0 +1,14 @@
+{
+  "sourceRevision": "f2627e4a6c3ff3f03086d1e840c612ae98be1b3e",
+  "objects": {
+    "src/Syntamark/Portable": "781f0eaed3fc101799960ec022819016e236485d",
+    "docs/safety.md": "3abbdf0582cb7c5afe02e0f32f589f9842f77f57",
+    "global.json": "568ee5c91401cfc126595155c98277b177329594",
+    "Directory.Build.props": "ef30254358686ca946820740c70c1db7188ae6c4",
+    "eng/Verify-Formal.ps1": "bb51de78c3570ae9997865bf509f9c3d297cb054",
+    "eng/formal/NuGet.Config": "a3f3aea61c8f0a0b796eb417dc4ed9a056934afb",
+    "tests/Syntamark.Safety": "47d218c9cde0080ef8747f057bce1d7b9d357485",
+    ".github/workflows/component.yml": "ce4f141c17e1cd5ea59ff8461695484c96483243",
+    ".agents/skills/verify-markdown-resource-limits/SKILL.md": "0d26625b7af9624519b09f74e11f0e75c8943d6d"
+  }
+}

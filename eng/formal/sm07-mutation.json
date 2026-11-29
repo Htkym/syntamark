@@ -1,0 +1,127 @@
+{
+  "run": "syntamark-net11-20261127-a8",
+  "unit": "SM-07",
+  "attempt": 2,
+  "sourceRevision": "f2627e4a6c3ff3f03086d1e840c612ae98be1b3e",
+  "command": "pwsh -NoProfile -File eng/Verify-Formal.ps1",
+  "execution": "Local Windows scratch copy with isolated NuGet caches and settings",
+  "sdk": "11.0.100",
+  "runtimes": {
+    "net10.0": "10.0.15",
+    "net11.0": "11.0.0"
+  },
+  "mutex": "Local\\Herdr-LithoSharp-Syntamark-NET11-Perf-20261127",
+  "mutexReleasedUtc": "2026-11-28T10:52:36.3160825Z",
+  "source": "src/Syntamark/Portable/MarkdownSession.cs",
+  "mutation": {
+    "function": "MdParagraphReuse.TryParse",
+    "before": "context.Scan(fragment.ParseScan);",
+    "after": "context.Scan(0);"
+  },
+  "phases": [
+    {
+      "phase": "01-clean",
+      "assemblies": {
+        "net10.0": "06a9bea966930f6281fe574e587ed51275b2cbf4fa4fa5e06e1748c47693209a",
+        "net11.0": "ae6653415a842be3ae280096e882a0eb213c47f89596bcdbb6eba0274ae5156b"
+      },
+      "startUtc": "2026-11-28T10:52:08.7201408Z",
+      "durationMilliseconds": 9815,
+      "exitCode": 0,
+      "sourceSha256": "1c0211b54092b673834a3ea498bf62ca4e4d19870cccd7521a52e68a84d08934",
+      "runtimeExitCodes": {
+        "net10.0": 0,
+        "net11.0": 0
+      }
+    },
+    {
+      "phase": "02-mutation",
+      "assemblies": {
+        "net10.0": "b3f1379add6e30f90b9ea25541300e3e44add3bb964d42d275f532a726ef6fd9",
+        "net11.0": "67bd4ee77e721309a436db137399c03007eed369447f1fb569db43414e36e2a8"
+      },
+      "startUtc": "2026-11-28T10:52:18.5777486Z",
+      "durationMilliseconds": 8587,
+      "exitCode": 1,
+      "sourceSha256": "85e0405d9ea8875cdbd5986ea5664864c2ad803feac51b9d204d2e38e55b5a63",
+      "runtimeExitCodes": {
+        "net10.0": 1,
+        "net11.0": 1
+      }
+    },
+    {
+      "phase": "03-restored",
+      "assemblies": {
+        "net10.0": "06a9bea966930f6281fe574e587ed51275b2cbf4fa4fa5e06e1748c47693209a",
+        "net11.0": "ae6653415a842be3ae280096e882a0eb213c47f89596bcdbb6eba0274ae5156b"
+      },
+      "startUtc": "2026-11-28T10:52:27.2070574Z",
+      "durationMilliseconds": 9080,
+      "exitCode": 0,
+      "sourceSha256": "1c0211b54092b673834a3ea498bf62ca4e4d19870cccd7521a52e68a84d08934",
+      "runtimeExitCodes": {
+        "net10.0": 0,
+        "net11.0": 0
+      }
+    }
+  ],
+  "passingCoveragePerRuntime": {
+    "profiles": [
+      "lithosharp-markdown/1",
+      "commonmark/0.31.2",
+      "syntamark-docs/2"
+    ],
+    "sessionModes": [
+      "full-syntax",
+      "selected-text-regions"
+    ],
+    "directParses": 324,
+    "sessionFixturesPerProfileAndMode": 12,
+    "stopsFromCompletePerReasonPerProfileAndMode": 6
+  },
+  "mutationCounterexample": {
+    "property": "session-resource-limits",
+    "profile": "lithosharp-markdown/1",
+    "mode": "full-syntax",
+    "before": "Alpha\n\nBeta\n\nGamma",
+    "edit": {
+      "start": 7,
+      "length": 4,
+      "replacement": "Longer beta [link](/u) with **bold**"
+    },
+    "after": "Alpha\n\nLonger beta [link](/u) with **bold**\n\nGamma",
+    "MaxInputUtf16": 64,
+    "MaxScanUnits": 1579,
+    "MaxOutputItems": 512,
+    "MaxNestingDepth": 200,
+    "requiredStatus": "Partial",
+    "reason": "scan",
+    "requireReuse": false,
+    "initial": "Complete",
+    "canonical": {
+      "status": "Partial",
+      "rawCoverage": "Partial",
+      "coverageReasons": [
+        "scan"
+      ],
+      "diagnostics": [
+        {
+          "Origin": "resource",
+          "Reason": "scan"
+        }
+      ],
+      "TextHash": "e1d217a060cc21b24be9b6b9c8ce866d47f163edc5b7d3904c1306e4bfc1a929"
+    },
+    "session": {
+      "status": "Complete",
+      "rawCoverage": "Complete",
+      "coverageReasons": [],
+      "diagnostics": [],
+      "TextHash": "e1d217a060cc21b24be9b6b9c8ce866d47f163edc5b7d3904c1306e4bfc1a929"
+    },
+    "reused": 2,
+    "rebased": 1
+  },
+  "productCounterexampleObserved": false,
+  "ciObservation": "pending"
+}

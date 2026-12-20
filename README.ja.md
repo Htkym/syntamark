@@ -4,12 +4,12 @@
 
 Syntamark は Markdown の構造と原文の位置を一緒に取得できる .NET ライブラリです。たとえば、校正ツールが見出しの `&` を指摘したとき、原文で直すべき `&amp;` の 5 文字を特定できます。文書検索の索引、リンク検査、エディターや Roslyn アナライザーの診断に使えます。
 
-## Syntamark 4.0.0 を導入する
+## Syntamark 4.0.1 を導入する
 
 NuGet パッケージと名前空間はどちらも `Syntamark` です。アプリと Roslyn 用に `netstandard2.0`、`net10.0`、`net11.0` の DLL を同梱しています。YAML の解析を含め、外部パッケージへの依存はありません。
 
 ```shell
-dotnet add package Syntamark --version 4.0.0
+dotnet add package Syntamark --version 4.0.1
 ```
 
 公開前に試す場合は、リポジトリのルートで `dotnet pack src/Syntamark -c Release -o .local/feed` を実行し、利用側の NuGet ソースに出力先の絶対パスを追加してください。

@@ -1,4 +1,4 @@
-# Migrate to Syntamark 4.0.0
+# Migrate to Syntamark 4.0.1
 
 English | [日本語](migration-v4.ja.md)
 
@@ -6,14 +6,14 @@ Update the package reference, choose a grammar for each input, then rebuild save
 
 ## Replace the package references
 
-Use `Syntamark` 4.0.0 in applications, analyzers and source generators. Remove `Syntamark.Source`, `SyntamarkIncludeSource`, `SyntamarkSourceVersion` and build steps that compile parser sources. Replace internal types from `Syntamark.Compilation` with public types from `Syntamark`.
+Use `Syntamark` 4.0.1 in applications, analyzers and source generators. Remove `Syntamark.Source`, `SyntamarkIncludeSource`, `SyntamarkSourceVersion` and build steps that compile parser sources. Replace internal types from `Syntamark.Compilation` with public types from `Syntamark`.
 
 ```xml
 <PropertyGroup>
   <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
 </PropertyGroup>
 <ItemGroup>
-  <PackageReference Include="Syntamark" Version="[4.0.0]" />
+  <PackageReference Include="Syntamark" Version="[4.0.1]" />
 </ItemGroup>
 ```
 

@@ -1,4 +1,4 @@
-# Syntamark 4.0.0 への移行
+# Syntamark 4.0.1 への移行
 
 [English](migration-v4.md) | 日本語
 
@@ -6,14 +6,14 @@ v4 では既定の文法、配布方法、原文の位置を扱う型が変わ�
 
 ## パッケージを切り替える
 
-アプリ、アナライザー、ソースジェネレーターの参照先は共通で、`Syntamark` 4.0.0 です。`Syntamark.Source` の参照、`SyntamarkIncludeSource`、`SyntamarkSourceVersion`、ソース取り込み用のビルド設定を削除してください。`Syntamark.Compilation` の内部型を参照していた箇所には `Syntamark` 名前空間の公開型を使います。
+アプリ、アナライザー、ソースジェネレーターの参照先は共通で、`Syntamark` 4.0.1 です。`Syntamark.Source` の参照、`SyntamarkIncludeSource`、`SyntamarkSourceVersion`、ソース取り込み用のビルド設定を削除してください。`Syntamark.Compilation` の内部型を参照していた箇所には `Syntamark` 名前空間の公開型を使います。
 
 ```xml
 <PropertyGroup>
   <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
 </PropertyGroup>
 <ItemGroup>
-  <PackageReference Include="Syntamark" Version="[4.0.0]" />
+  <PackageReference Include="Syntamark" Version="[4.0.1]" />
 </ItemGroup>
 ```
 

@@ -15,7 +15,7 @@
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Syntamark" Version="[4.0.0]" PrivateAssets="all" />
+    <PackageReference Include="Syntamark" Version="[4.0.1]" PrivateAssets="all" />
     <PackageReference Include="Microsoft.CodeAnalysis.Common" Version="[4.14.0]" PrivateAssets="all" />
   </ItemGroup>
 </Project>
@@ -53,7 +53,7 @@ Console.WriteLine(result.Headings?[0].Slug);
 
 ```powershell
 dotnet pack src/Syntamark -c Release -o .local/roslyn-feed
-pwsh -NoProfile -File tests/Syntamark.Roslyn.Integration/Verify.ps1 -CandidateVersion 4.0.0 -CandidateFeed .local/roslyn-feed
+pwsh -NoProfile -File tests/Syntamark.Roslyn.Integration/Verify.ps1 -CandidateVersion 4.0.1 -CandidateFeed .local/roslyn-feed
 ```
 
 スクリプトは候補を専用のキャッシュに復元し、両ランタイムでドライバーと実コンパイラーを実行します。検証用の見出しに対する `SMC001` は SARIF で 4 行 3 列から 15 列の手前までです。ファイルを `# Done` に変更して再ビルドすると、この診断が消えることも確認します。

@@ -2,7 +2,11 @@
 
 English | [日本語](CHANGELOG.ja.md)
 
-## v4.0.0 (unreleased)
+## v4.0.1
+
+GitHub and the NuGet package now open the [English README](README.md) by default. The [Japanese guide](README.ja.md) and [AI index](llms.txt) link to the same examples. Parsing behavior and the public API are unchanged. The parser reports version `4.0.1`.
+
+## v4.0.0
 
 Syntamark 4 uses one public syntax tree and one NuGet package for applications, analyzers and source generators. Start with the [upgrade guide](docs/migration-v4.md).
 

@@ -1,6 +1,6 @@
 # Syntamark 4
 
-> Dependency-free C# Markdown parser for .NET with a CommonMark AST, YAML front matter and UTF-16 source maps. NuGet package `Syntamark` 4.0.0, namespace `Syntamark`, target frameworks `netstandard2.0`, `net10.0`, `net11.0`.
+> Dependency-free C# Markdown parser for .NET with a CommonMark AST, YAML front matter and UTF-16 source maps. NuGet package `Syntamark` 4.0.1, namespace `Syntamark`, target frameworks `netstandard2.0`, `net10.0`, `net11.0`.
 
 Pass original Markdown, a scope ID and a source ID. Use `MarkdownParser.Parse` for facts or `MarkdownParser.ParseWithSyntax` for a public tree. For YAML headers and documentation extensions, pass `new MarkdownParseOptions(profileId: MarkdownProfile.Documentation)`. The default document grammar is CommonMark 0.31.2.
 
@@ -30,4 +30,4 @@ Offsets are zero-based UTF-16 code units in the original snapshot. Check `Status
 - [CommonMark 0.31.2](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/commonmark-support.en.md) How the 652 specification examples are checked.
 - [Performance](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/performance.md) Measured workloads, limitations and reproduction commands.
 - [Bounded checks](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/formal-verification.md) Resource thresholds, generated inputs and failure replay.
-- [Release notes](https://raw.githubusercontent.com/Htkym/syntamark/main/CHANGELOG.md) Breaking changes in 4.0.0.
+- [Release notes](https://raw.githubusercontent.com/Htkym/syntamark/main/CHANGELOG.md) Changes in 4.0.1 and migration notes for 4.0.0.

@@ -6,12 +6,12 @@ English · [日本語](https://github.com/Htkym/syntamark/blob/main/README.ja.md
 
 Use Syntamark to build a documentation index, check links or report diagnostics in a Roslyn analyzer or editor. For example, a proofreader can flag one decoded `&` and highlight all five characters of `&amp;` in the original heading.
 
-## Install Syntamark 4.0.0
+## Install Syntamark 4.0.1
 
 The NuGet package and namespace are both `Syntamark`. One package includes `netstandard2.0`, `net10.0` and `net11.0` assemblies. The native YAML parser ships in each assembly.
 
 ```shell
-dotnet add package Syntamark --version 4.0.0
+dotnet add package Syntamark --version 4.0.1
 ```
 
 To try an unpublished build, run `dotnet pack src/Syntamark -c Release -o .local/feed` from the repository root. Add the absolute output directory as a NuGet source in the consuming project.

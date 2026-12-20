@@ -15,7 +15,7 @@ English | [日本語](roslyn-integration.ja.md)
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Syntamark" Version="[4.0.0]" PrivateAssets="all" />
+    <PackageReference Include="Syntamark" Version="[4.0.1]" PrivateAssets="all" />
     <PackageReference Include="Microsoft.CodeAnalysis.Common" Version="[4.14.0]" PrivateAssets="all" />
   </ItemGroup>
 </Project>
@@ -53,7 +53,7 @@ Install the .NET 10 and 11 SDKs and PowerShell 7. Run these commands from the re
 
 ```powershell
 dotnet pack src/Syntamark -c Release -o .local/roslyn-feed
-pwsh -NoProfile -File tests/Syntamark.Roslyn.Integration/Verify.ps1 -CandidateVersion 4.0.0 -CandidateFeed .local/roslyn-feed
+pwsh -NoProfile -File tests/Syntamark.Roslyn.Integration/Verify.ps1 -CandidateVersion 4.0.1 -CandidateFeed .local/roslyn-feed
 ```
 
 The script restores the candidate into an isolated cache and runs the driver and compiler checks on both runtimes. The original `SMC001` SARIF range starts at line 4, column 3 and ends before column 15. The diagnostic must disappear after rebuilding with `# Done`.

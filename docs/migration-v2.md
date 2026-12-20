@@ -1,8 +1,8 @@
-# Upgrade from Syntamark 2.x to 4.0.0
+# Upgrade from Syntamark 2.x to 4.0.1
 
 English | [日本語](migration-v2.ja.md)
 
-Start with the [v4 migration checklist](migration-v4.md). Replace the old package pair with `Syntamark` 4.0.0, select a grammar explicitly and rebuild stored indexes.
+Start with the [v4 migration checklist](migration-v4.md). Replace the old package pair with `Syntamark` 4.0.1, select a grammar explicitly and rebuild stored indexes.
 
 Distinguish standalone YAML from a Markdown header. Choose `MarkdownProfile.Documentation` for documents with front matter. Positions in `FrontMatter.YamlSyntax` already refer to the original document. Remove any extra body offset.
 

@@ -77,6 +77,7 @@ public sealed class SourceMapResult(IReadOnlyList<SourceRange> origins, Markdown
 public sealed class SourceMap
 {
     private readonly IReadOnlyList<SourceMap> upstream;
+    private Dictionary<(string Id, string Version, string Hash), SourceMap>? index;
 
     public SourceMap(SourceSnapshot output, IReadOnlyList<SourceMapSegment> segments)
         : this(output, segments, Array.Empty<SourceMap>()) { }
@@ -122,9 +123,10 @@ public sealed class SourceMap
         return new SourceMap(Output, Segments, merged);
     }
 
-    public SourceMapResult Map(SourceSpan span, CancellationToken cancellationToken = default)
+    private Dictionary<(string Id, string Version, string Hash), SourceMap> GetIndex(CancellationToken cancellationToken)
     {
-        Output.Validate(span);
+        if (Volatile.Read(ref index) is { } cached)
+            return cached;
         var maps = new Dictionary<(string Id, string Version, string Hash), SourceMap>();
         var collect = new Stack<SourceMap>();
         collect.Push(this);
@@ -143,6 +145,14 @@ public sealed class SourceMap
             foreach (var previous in map.upstream)
                 collect.Push(previous);
         }
+        return Interlocked.CompareExchange(ref index, maps, null) ?? maps;
+    }
+
+    public SourceMapResult Map(SourceSpan span, CancellationToken cancellationToken = default)
+    {
+        Output.Validate(span);
+        cancellationToken.ThrowIfCancellationRequested();
+        var maps = GetIndex(cancellationToken);
         var pending = new Stack<(SourceMap? Map, SourceRange? Origin, SourceSpan Span, bool Atomic, IReadOnlyList<SourceSnapshot> Path)>();
         pending.Push((this, null, span, false, new[] { Output }));
         var origins = new List<SourceRange>();

@@ -1,4 +1,4 @@
-# Roslyn の AdditionalFiles を解析する
+# Syntamark 4 を Roslyn アナライザーで使う
 
 [English](roslyn-integration.md) | 日本語
 
@@ -33,13 +33,27 @@
 
 サンプルは CommonMark の解析結果と、文書向けの文法でヘッダーだけを解析した結果を `SMC000` に記録します。`SMC001` は見出しの確認、`SMC002` は読み込み失敗を示します。構文木または見出しが不完全なときは `SMC001` を出しません。
 
+## 入力を必要な範囲だけ読み取る
+
+次の例では `SourceText.CopyTo` と同じ引数を受け取る `string.CopyTo` を使います。出力は `guide` です。アナライザーでは `GetText` が返すスナップショットを使い、解析時にキャンセルトークンを渡してください。
+
+```csharp
+using System;
+using Syntamark;
+
+const string snapshot = "# Guide\n";
+var result = MarkdownParser.Analyze(snapshot.Length, snapshot.CopyTo,
+    MarkdownAnalysisParts.Headings, "docs", "guide.md", "v1");
+Console.WriteLine(result.Headings?[0].Slug);
+```
+
 ## パッケージをコンパイラーで検証する
 
 .NET 10 と 11 の SDK と PowerShell 7 を用意し、リポジトリのルートで実行します。
 
 ```powershell
-dotnet pack src/Syntamark -c Release -o .local/feed
-pwsh -NoProfile -File tests/Syntamark.Roslyn.Integration/Verify.ps1 -CandidateVersion 4.0.0 -CandidateFeed .local/feed
+dotnet pack src/Syntamark -c Release -o .local/roslyn-feed
+pwsh -NoProfile -File tests/Syntamark.Roslyn.Integration/Verify.ps1 -CandidateVersion 4.0.0 -CandidateFeed .local/roslyn-feed
 ```
 
 スクリプトは候補を専用のキャッシュに復元し、両ランタイムでドライバーと実コンパイラーを実行します。検証用の見出しに対する `SMC001` は SARIF で 4 行 3 列から 15 列の手前までです。ファイルを `# Done` に変更して再ビルドすると、この診断が消えることも確認します。

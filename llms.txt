@@ -1,0 +1,33 @@
+# Syntamark 4
+
+> Dependency-free C# Markdown parser for .NET with a CommonMark AST, YAML front matter and UTF-16 source maps. NuGet package `Syntamark` 4.0.0, namespace `Syntamark`, target frameworks `netstandard2.0`, `net10.0`, `net11.0`.
+
+Pass original Markdown, a scope ID and a source ID. Use `MarkdownParser.Parse` for facts or `MarkdownParser.ParseWithSyntax` for a public tree. For YAML headers and documentation extensions, pass `new MarkdownParseOptions(profileId: MarkdownProfile.Documentation)`. The default document grammar is CommonMark 0.31.2.
+
+Offsets are zero-based UTF-16 code units in the original snapshot. Check `Status`, `Coverage`, `Diagnostics` and mapping precision before edits. Parse a fresh snapshot after a change.
+
+## Start here
+
+- [Quickstart](https://raw.githubusercontent.com/Htkym/syntamark/main/README.en.md) Install the package and run C# examples with expected output.
+- [日本語ガイド](https://raw.githubusercontent.com/Htkym/syntamark/main/README.md) 見出し、リンク、コード、YAML の抽出と原文位置の例。
+- [Migrate to v4](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/migration-v4.md) Replace retired packages and editing sessions, then rebuild indexes.
+
+## API guides
+
+- [Public API](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/public-features.md) Use `CodeSpans`, `SectionLocalKey`, `Slug` and `ResolveAnchor` for indexing. Use `MarkdownTextProjection.Map` and `MarkdownLinkEdits` for edits.
+- [Selective analysis](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/selective-analysis.md) MarkdownAnalysisParts, output availability and parse costs.
+- [Syntax tree](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/syntax-design.en.md) Traverse typed nodes, tables, directives and footnotes.
+- [Profiles](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/profile-design.en.md) CommonMark, documentation presets and nine independent features.
+- [YAML](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/native-yaml.md) ScanFrontMatter, standalone YamlParser, ParseUtf8 and the native-yaml/1 subset.
+- [Proofreading](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/prose-consumer.en.md) ExtractProseSegments and TextCoordinateIndex for UTF-16, UTF-8 and Unicode scalars.
+- [Roslyn](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/roslyn-integration.md) SourceText, AdditionalFiles, analyzer packaging and compiler diagnostics.
+- [Limits and cancellation](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/safety.md) Resource budgets, LMD002, LMD003, cancellation and partial results.
+
+## Verification
+
+- [Client examples](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/contracts/markdown-consumer-conformance-v4.json) Expected headings, targets, code spans and original UTF-16 positions.
+
+- [CommonMark 0.31.2](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/commonmark-support.en.md) How the 652 specification examples are checked.
+- [Performance](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/performance.md) Measured workloads, limitations and reproduction commands.
+- [Bounded checks](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/formal-verification.md) Resource thresholds, generated inputs and failure replay.
+- [Release notes](https://raw.githubusercontent.com/Htkym/syntamark/main/CHANGELOG.md) Breaking changes in 4.0.0.

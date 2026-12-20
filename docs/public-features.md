@@ -37,6 +37,8 @@ The parser accepts strings or a length and an indexer or `CopyTo` callback. On .
 
 Use `AllFacts` for document facts or `All` for facts and syntax. Request `UnsupportedSyntax` separately. [Selective analysis](selective-analysis.md) describes availability, costs and diagnostics.
 
+For indexing, use `Analyze(AllFacts)` to collect code spans and owners together. For a visitor, add `Syntax` or use `ParseWithSyntax`. A query for `TextRegions` retains enough structure for prose extraction without exposing a public root. See [grammar presets](profile-design.en.md).
+
 ## Section ownership and links
 
 `Headings` records heading levels, projections, original ranges and slugs. Duplicate slugs use the next unused suffix, starting with `-1`. `ResolveAnchor("#guide")` finds a heading in this document. The caller handles other files and relative URLs.
@@ -44,6 +46,8 @@ Use `AllFacts` for document facts or `All` for facts and syntax. Request `Unsupp
 Content before the first heading belongs to `preamble`. Each heading starts a section. Match `SectionLocalKey` on headings, links, fences, text regions, code spans and directives to `MarkdownSection.LocalKey`. `DirectBodySpan` ends at the next heading. `SubtreeSpan` includes the heading and its descendants.
 
 For inline code, `RawSpan` includes both delimiters. `ContentSpan` covers the untrimmed source between them. `Code` contains the CommonMark value after line break and space normalization. Block fences appear in `Fences`.
+
+`ResolveAnchor` expects a leading `#`, decodes the URI fragment and compares slugs case-sensitively. It returns null for missing headings. Use `Headings` in a selective query to populate this lookup.
 
 ## Map decoded text to the source
 
@@ -85,7 +89,7 @@ Scalar and byte conversions reject offsets inside encoded characters. The raw in
 
 Use `new TextCoordinateIndex(raw, normalize: true)` for tools that skip a leading BOM and read CRLF and CR as LF. UTF-16 positions still identify the original source. `ToRaw` maps normalized scalar ranges back to source spans.
 
-`ExtractProseSegments` reads headings, paragraphs and table cells in document order. `ProseExtractionOptions` controls those groups and link labels. Code, HTML tokens, math, image labels and link destinations stay outside prose. Check `HasSyntax` and `Exclusions` before interpreting an empty selection. Use `ProseSegment.Map` for offsets within a segment.
+`ExtractProseSegments` reads headings, paragraphs and table cells in document order. `ProseExtractionOptions` controls those groups and link labels. Code, HTML tokens, math, image labels and link destinations stay outside prose. Check `HasSyntax` and `Exclusions` before interpreting an empty selection. Use `ProseSegment.Map` for offsets within a segment. See [the proofreading example](prose-consumer.en.md).
 
 ## Edit a destination
 

@@ -1,4 +1,6 @@
-# Select the analysis outputs
+# Select Markdown analysis outputs in Syntamark 4
+
+English | [日本語](selective-analysis.ja.md)
 
 `MarkdownParser.Analyze` accepts a bit mask of `MarkdownAnalysisParts`. Choose it independently of the grammar in `MarkdownParseOptions`.
 
@@ -36,7 +38,7 @@ A prefix-only request uses the header input budget. It can complete even when th
 
 ## Interpret availability
 
-Pass one flag to `GetAvailability`. A missing group returns null on `MarkdownAnalysisResult`.
+Pass one flag to `GetAvailability`. An omitted group returns null on `MarkdownAnalysisResult`. For example, `result.Fences` is null above while `result.Document.Fences` is empty.
 
 | Response | Meaning |
 | --- | --- |
@@ -49,8 +51,8 @@ Use `Status`, `Coverage.RawPositions` and `Coverage.DecodedMapping` together. A 
 
 ## Reuse results
 
-Within a snapshot, use `SectionLocalKey` on the facts to find their section. Use `Heading.Slug` values from `Headings` to index anchors. `MarkdownFootnoteDocument.FromAnalysis` requires `Syntax`. For prose, request both `Headings` and `TextRegions`. Request `Links` and `FrontMatter` too if you need those exclusions.
+Within a snapshot, use `SectionLocalKey` on the facts to find their section. Use `MarkdownHeading.Slug` values from `Headings` to index anchors. `MarkdownFootnoteDocument.FromAnalysis` requires `Syntax`. For prose, request both `Headings` and `TextRegions`. Request `Links` and `FrontMatter` too if you need those exclusions.
 
 Key a cached result by input identity and version, parser version, options and requested parts. `AnalysisHash` includes the options hash and request mask. Parse the updated snapshot after an edit. On a resource stop, surface incomplete coverage and its diagnostic.
 
-[Public API](public-features.md) · [Resource limits](safety.md) · [Syntax tree](syntax-design.en.md)
+[Profiles](profile-design.en.md) · [Public API](public-features.md) · [Resource limits](safety.md) · [Syntax tree](syntax-design.en.md)

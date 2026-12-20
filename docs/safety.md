@@ -1,4 +1,6 @@
-# Resource limits and cancellation
+# Syntamark 4 resource limits and cancellation
+
+English | [日本語](safety.ja.md)
 
 Use `MarkdownParseOptions` to bound each parse of a snapshot. `Parse`, `ParseWithSyntax` and `Analyze` share the same limit checks. A new request starts with fresh counters.
 
@@ -20,6 +22,23 @@ All four limits require positive integers. Scan units measure parser work. They 
 On document input, `ScanFrontMatter` and `Analyze(FrontMatter)` inspect the prefix when the grammar enables front matter. Their input limit applies to the prefix. A valid header does not validate the body. The latter request omits the full text hash. Reading a result’s `RawText` or coordinates can access the body.
 
 Keep input buffers and callbacks immutable for the lifetime of their results. Check the document identity, version and expected text immediately before writing an edit.
+
+## Handling a partial result
+
+A search preview can display surviving headings alongside a warning. A persistent index should retain its last complete snapshot until a fresh parse succeeds. Repeating the same request with an unchanged budget can stop at the same point.
+
+```csharp
+using System;
+using Syntamark;
+
+var options = new MarkdownParseOptions(maxScanUnits: 1);
+var doc = MarkdownParser.Parse("# Guide\n", "docs", "guide.md", options: options);
+Console.WriteLine(doc.Status);
+foreach (var diagnostic in doc.Diagnostics)
+    Console.WriteLine(diagnostic.Id);
+```
+
+This input reaches the scan limit and prints `Partial` and `LMD003`.
 
 ## Cancellation
 

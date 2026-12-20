@@ -1,4 +1,4 @@
-# Traverse the v4 syntax tree
+# Traverse the Syntamark 4 Markdown AST
 
 English | [日本語](syntax-design.md)
 
@@ -41,6 +41,10 @@ This prints `True` for the completed task and `guide.md [spec](guide.md)` for th
 | `MarkdownHtmlBlockNode` and `MarkdownHtmlInlineNode` | `Text` contains raw HTML. The renderer decides which content to permit or escape. |
 
 `RawSpan` uses original UTF-16 offsets, including the BOM, front matter and line endings. `GetRawText()` returns that source slice. `ContentRawSpan` identifies an inner range when one span can represent it. Use `Content.Map` to trace decoded characters. Check for null ranges and `Unknown` precision.
+
+## Choose the right range
+
+For `[spec](guide.md)`, the link node covers the entire expression. Use `TargetRawSpan` to change just the destination. A reference link can share that destination with other uses. For a position inside the decoded label, map the corresponding projection and inspect its fragments. A zero-length destination in `[spec]()` is a valid position.
 
 ## Table cells
 

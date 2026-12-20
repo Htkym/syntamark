@@ -1,4 +1,4 @@
-# Verify Markdown resource limits
+# Verify resource limits in Syntamark 4
 
 English | [日本語](formal-verification.ja.md)
 
@@ -10,6 +10,8 @@ dotnet test --project tests/Syntamark.Conformance -c Release
 ```
 
 The first command restores the locked Safety project and runs its xUnit v3 tests with Microsoft.Testing.Platform. The script allows five minutes for both runtimes combined. The second command also checks coordinates and syntax containment. Use `dotnet test -c Release` for all five suites.
+
+The [limits and stop reasons](safety.md) form the public contract. The five-project run already includes the 52 Safety cases across both runtimes.
 
 ## Bounded checks
 
@@ -31,7 +33,7 @@ These checks cover finite inputs. They do not prove universal termination, a mem
 
 ## Interpret and reproduce a failure
 
-The [v4 control record](../eng/formal/v4-mutation.json) contains local results for the parser and test trees identified there. In a disposable copy, replacing the configured nesting limit with a fixed 200 fails six cases per runtime. Restoring the original bytes recovers all 52 cases. The [v3 record](../eng/formal/sm07-mutation.json) applies only to the retired session checker.
+The [v4 control record](../eng/formal/v4-mutation.json) contains local results for the parser and test trees identified there. In a disposable copy, replacing the configured nesting limit with a fixed 200 fails six cases per runtime. Restoring the original bytes recovers all 52 cases.
 
 For CsCheck, set `CsCheck_Seed` in a temporary shell to replay the minimized example. Run the matching project with `-- --filter-method Class.Method`. Remove the variable after replay. Retain an input that demonstrates a defect in a focused regression test.
 

@@ -1,4 +1,8 @@
-# Measure query costs and syntax retention
+# Measure Syntamark 4 parsing and source queries
+
+Use this runner to separate the cost of parsing a document from the first query and subsequent lookups. For Japanese guides, edit latency and a Markdig baseline, use [the comparison runner](../Syntamark.Comparison/README.md).
+
+## Run on a single runtime
 
 Run these commands from the repository root in PowerShell. Choose a fresh output directory for each run.
 
@@ -28,5 +32,4 @@ The first query on a fresh document excludes parsing time. Repeated queries reus
 Each workload has five measured samples after warmup. Timings use nanoseconds per operation.
 Allocation counts managed bytes on the current thread. Retained memory measures the heap difference while 32 documents remain live.
 
-For a paired v3 and v4 comparison, including 1,000-segment maps, use the [comparison runner](../Syntamark.Comparison/README.md).
-The archived files under `Results/` document earlier experiments. They use earlier parser builds and workloads.
+Compare runs with matching framework, input and options. The [published measurements](../../docs/performance.md) identify the exact assemblies used for the v4 comparison. Files under `Results/` preserve earlier experiments and workloads.

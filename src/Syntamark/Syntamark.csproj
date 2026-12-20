@@ -7,7 +7,8 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <Version>4.0.0</Version>
     <Authors>Htkym</Authors>
-    <Description>Markdown and native YAML facts, syntax trees and UTF-16 source maps for applications and compiler hosts.</Description>
+    <Description>Dependency-free C# Markdown parser for .NET. Extract headings, links, code spans and YAML front matter, traverse a CommonMark syntax tree, and map decoded text to original UTF-16 ranges in editors and Roslyn analyzers.</Description>
+    <PackageTags>markdown;parser;commonmark;csharp;dotnet;ast;source-map;utf16;yaml;front-matter;roslyn;documentation</PackageTags>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>

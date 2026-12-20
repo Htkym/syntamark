@@ -2,7 +2,9 @@
 
 English | [日本語](performance.ja.md)
 
-Parsing 45 Japanese guides with facts and syntax took 0.763 ms and allocated 1,297,952 bytes. Allocation fell 86.3% compared with v3.0.0 on the same inputs.
+Parsing 45 Japanese guides with facts and syntax took 0.787 ms and allocated 1,297,952 bytes. Allocation fell 86.3% compared with v3.0.0 on the same inputs.
+
+These local results identify the assemblies built at `bf8ca3c`, before the documentation and NuGet metadata update.
 
 ## Inputs and method
 
@@ -12,7 +14,7 @@ The 45 guides contain 96,946 UTF-16 units and 1,810 nonblank lines. They include
 
 The runs took place on December 21, 2026 in Japan. They used Windows, one Core Ultra 7 258V logical processor (mask 2), .NET 11.0.0, Release and workstation GC. Tiered compilation was off.
 
-Each process loaded v3.0.0 (`41d4708`, default profile), v4.0.0 (`d9f503a`, `syntamark/4`) and Markdig 1.5.1. Markdig used `UseAdvancedExtensions()` and `UsePreciseSourceLocation()`.
+Each process loaded v3.0.0 (`41d4708`, default profile), v4.0.0 (`bf8ca3c`, `syntamark/4`) and Markdig 1.5.1. Markdig used `UseAdvancedExtensions()` and `UsePreciseSourceLocation()`.
 
 Each process reversed the workload order between rounds. Four warmup rounds preceded fifteen measured rounds. The tables show the median of three independent process medians. Ranges show the smallest and largest process medians. Allocation counts managed bytes on the current thread.
 
@@ -20,15 +22,15 @@ Each process reversed the workload order between rounds. Four warmup rounds prec
 
 | Operation | v3 ms | v4 ms | v4 median range (ms) | v3 bytes | v4 bytes | Allocation reduction |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `Parse` | 3.65683 | 0.75292 | 0.75232–0.76604 | 6,652,930 | 1,286,312 | 80.7% |
-| `ParseWithSyntax` | 4.81203 | 0.76312 | 0.75616–0.77364 | 9,485,458 | 1,297,952 | 86.3% |
-| `Analyze(Headings \| Links)` | 3.08082 | 0.40411 | 0.40091–0.41553 | 5,321,776 | 401,512 | 92.5% |
-| `Analyze(AllFacts)` | 3.69434 | 0.75388 | 0.75298–0.75805 | 6,763,147 | 1,288,832 | 80.9% |
-| `ScanFrontMatter` | 0.01242 | 0.00886 | 0.00860–0.00894 | 30,576 | 13,320 | 56.4% |
+| `Parse` | 3.70607 | 0.77608 | 0.74441–0.86601 | 6,652,930 | 1,286,312 | 80.7% |
+| `ParseWithSyntax` | 4.92224 | 0.78690 | 0.76862–0.90797 | 9,485,458 | 1,297,952 | 86.3% |
+| `Analyze(Headings \| Links)` | 3.14431 | 0.41519 | 0.40660–0.45395 | 5,321,776 | 401,512 | 92.5% |
+| `Analyze(AllFacts)` | 3.76130 | 0.78084 | 0.75741–0.84552 | 6,763,147 | 1,288,832 | 80.9% |
+| `ScanFrontMatter` | 0.01241 | 0.00882 | 0.00876–0.00971 | 30,576 | 13,320 | 56.4% |
 
-Markdig built its tree in 0.82580 ms (0.81993–0.83069 ms) and allocated 1,106,019 bytes. On these guides, v4 `ParseWithSyntax` had a lower time median in all three runs. Markdig allocated fewer bytes. The two operations return different representations.
+Markdig built its tree in 0.86664 ms (0.82313–0.98770 ms) and allocated 1,106,019 bytes. On these guides, v4 `ParseWithSyntax` had a lower time median in all three runs. Markdig allocated fewer bytes. The two operations return different representations.
 
-`Analyze(FrontMatter)` read YAML values in 0.06828 ms with 149,400 bytes allocated. Selecting headings, sections and fences took 0.31715 ms and allocated 310,248 bytes.
+`Analyze(FrontMatter)` read YAML values in 0.06945 ms with 149,400 bytes allocated. Selecting headings, sections and fences took 0.33218 ms and allocated 310,248 bytes.
 
 One `Analyze(AllFacts)` call per document returned inline code and section ownership. All 45 inputs completed validation with zero diagnostics and zero `LMD003` retries. This exercises the Syntamark API. The comparison excludes downstream SharpDeps and LithoSharp integration.
 
@@ -38,10 +40,10 @@ The runner replaces one character near the middle of a 175,447-unit design docum
 
 | Input | v3 ms | v4 ms | v4 median range (ms) | v4 bytes |
 | --- | ---: | ---: | ---: | ---: |
-| Design document | 7.83634 | 1.08434 | 1.07070–1.09502 | 1,473,032 |
-| Median-length guide (2,158 units) | Unmeasured | 0.01847 | 0.01838–0.01855 | 33,680 |
+| Design document | 8.65506 | 1.10125 | 1.06680–1.27062 | 1,473,032 |
+| Median-length guide (2,158 units) | Unmeasured | 0.01853 | 0.01849–0.02023 | 33,680 |
 
-The targets use medians. A sample averages ten passes over the guides or design document, or 450 parses for the single guide. Individual design samples ranged from 0.97373 to 3.99122 ms. Scheduling and collection pauses can affect any request. These observations establish no worst-case guarantee.
+The targets use medians. A sample averages ten passes over the guides or design document, or 450 parses for the single guide. Individual design samples ranged from 0.99370 to 2.98526 ms. Scheduling and collection pauses can affect any request. These observations establish no worst-case guarantee.
 
 ## Mapping a decoded character
 
@@ -49,9 +51,9 @@ Each sample looks up 1,000 single-character ranges at varying positions. The tab
 
 | Segments | v3 projection | v4 projection | v3 composed | v4 composed |
 | ---: | ---: | ---: | ---: | ---: |
-| 100 | 0.841 | 0.118 | 1.417 | 0.602 |
-| 1,000 | 7.195 | 0.153 | 6.245 | 0.693 |
-| 10,000 | 72.145 | 0.192 | 55.640 | 0.967 |
+| 100 | 0.843 | 0.119 | 1.445 | 0.608 |
+| 1,000 | 7.325 | 0.154 | 6.200 | 0.706 |
+| 10,000 | 83.575 | 0.197 | 60.487 | 1.091 |
 
 Binary search finds the first candidate. The subsequent scan visits the overlapping segments. Per-map lookup costs O(log S + K) for S segments and K overlaps. A composed map indexes its upstream snapshots on the first call.
 
@@ -63,8 +65,8 @@ A separate CommonMark comparison at `1818827` used the `larger` fixture and four
 
 | Measured assembly | SHA-256 |
 | --- | --- |
-| `Syntamark.V3.dll` | `419eaac203468994c4bcc48b4f212ac3c8b084c60ee297873d8ec525b775bc2a` |
-| `Syntamark.dll` (net11.0) | `4bfd6c2335df6dd28cf7f2782e7e8fc86bc2423868c0c35ace9d9a779b01c138` |
+| `Syntamark.V3.dll` | `c314126ffbd72c5a2a475bca9ed60ab580ae54a3440200f2442ce972ab9cd00c` |
+| `Syntamark.dll` (net11.0) | `2865a07f0f5113bf289a30bb187d1de27bbf3c138c20414c64f7731fc556aa09` |
 | `Markdig.dll` | `1386c42c5e40e6b746673a068e32e95e8fbf31017b05784d47e4ea695c82eb63` |
 
 [Previous measurements](https://github.com/Htkym/syntamark/blob/41d47084b7bf20dccafce107601fecc272a04ca6/docs/performance.md) · [Conformance tests](../tests/Syntamark.Conformance/README.md)

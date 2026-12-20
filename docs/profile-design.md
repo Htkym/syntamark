@@ -1,4 +1,6 @@
-# 入力に合う Markdown の文法を選ぶ
+# Syntamark 4 で Markdown の文法を選ぶ
+
+[English](profile-design.en.md) | 日本語
 
 `MarkdownParseOptions` の既定値は `MarkdownProfile.CommonMark` です。仕様にある Markdown だけを扱うときはオプションを省略できます。文書サイトの表、脚注、フロントマターなどをまとめて使うときは `MarkdownProfile.Documentation` を選びます。
 
@@ -33,7 +35,7 @@ Console.WriteLine(doc.Features);
 | `Math` | `$` と `$$` を使う数式 |
 | `FrontMatter` | 文書先頭で `---` に囲まれた YAML |
 
-拡張の選択は解析結果の `Features` で確認できます。`ProfileId` が同じでも機能を個別に変更できるため、キャッシュには `OptionsHash` も使います。
+出力は `Tables, TaskLists` です。拡張を 1 つでも有効にすると `ProfileId` は `syntamark/4` になります。実際に選んだ機能は `Features` で確認してください。同じプロファイルでも拡張の組み合わせは変わるため、キャッシュには `OptionsHash` も使います。
 
 ## フロントマターと本文を分ける
 

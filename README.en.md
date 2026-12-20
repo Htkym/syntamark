@@ -1,22 +1,24 @@
-# Syntamark
+# Syntamark 4 · C# Markdown parser for .NET
 
-English | [日本語](README.md)
+English · [日本語](README.md) · [NuGet](https://www.nuget.org/packages/Syntamark) · [API index for AI assistants](llms.txt)
 
-Syntamark extracts Markdown headings, links and code with their original positions. If a heading contains `&amp;`, you can map the decoded `&` back to all five source characters.
+**Syntamark** is a dependency-free C# Markdown parser for .NET. Extract headings, links, inline code and YAML front matter, or traverse a CommonMark AST. UTF-16 source maps trace decoded text back to the original Markdown.
 
-## Install
+Use Syntamark to build a documentation index, check links or report diagnostics in a Roslyn analyzer or editor. For example, a proofreader can flag one decoded `&` and highlight all five characters of `&amp;` in the original heading.
 
-Applications and Roslyn analyzers use the same `Syntamark` package. It targets `netstandard2.0`, `net10.0` and `net11.0`. The parser includes native YAML support and has no package dependencies.
+## Install Syntamark 4.0.0
 
-```xml
-<ItemGroup>
-  <PackageReference Include="Syntamark" Version="[4.0.0]" />
-</ItemGroup>
+The NuGet package and namespace are both `Syntamark`. One package includes `netstandard2.0`, `net10.0` and `net11.0` assemblies. The native YAML parser ships in each assembly.
+
+```shell
+dotnet add package Syntamark --version 4.0.0
 ```
 
-To try an unpublished build, run `dotnet pack src/Syntamark -c Release -o .local/feed` from the repository root. Add the absolute path to `.local/feed` as a NuGet source in the consuming project.
+To try an unpublished build, run `dotnet pack src/Syntamark -c Release -o .local/feed` from the repository root. Add the absolute output directory as a NuGet source in the consuming project.
 
-## Resolve a heading and locate inline code
+## Extract headings, link targets and inline code in C#
+
+Paste this example into the console application's `Program.cs`. The caller supplies the source text, a scope ID (`"site"`) and a document ID (`"guide.md"`).
 
 ```csharp
 using System;
@@ -24,34 +26,83 @@ using System.Linq;
 using Syntamark;
 
 const string raw = "# Guide\n\nSee [setup](#guide) and `Panel.Start`.";
-var result = MarkdownParser.Analyze(raw, MarkdownAnalysisParts.AllFacts, "site", "guide.md");
-if (result.Status != MarkdownParseStatus.Complete)
-    throw new InvalidOperationException(result.Diagnostics.First().Message);
+var doc = MarkdownParser.Parse(raw, "site", "guide.md");
+if (doc.Status != MarkdownParseStatus.Complete)
+{
+    foreach (var diagnostic in doc.Diagnostics)
+        Console.Error.WriteLine(diagnostic.Message);
+    return;
+}
 
-var doc = result.Document;
-var heading = doc.ResolveAnchor(doc.Links.Single().Target!)!;
+var heading = doc.ResolveAnchor(doc.Links.Single().Target!);
 var code = doc.CodeSpans.Single();
-Console.WriteLine($"{heading.Slug} {code.Code} {code.SectionLocalKey}");
+Console.WriteLine($"{heading?.Slug} {code.Code} {code.SectionLocalKey}");
 Console.WriteLine(raw.Substring(code.ContentSpan.Start, code.ContentSpan.Length));
 ```
 
-The first line prints `guide Panel.Start section-0`. The second prints `Panel.Start` from the source. The caller supplies the scope `"site"` and the document ID `"guide.md"`. Each `SourceSpan` uses a zero-based start and a length in original UTF-16 code units.
+```text
+guide Panel.Start section-0
+Panel.Start
+```
 
-## Choose an entry point
+Repeated headings get unique slugs such as `guide-1` and `guide-2`. Use `SectionLocalKey` within this parse result. The caller resolves links to other files.
 
-| Task | API |
-| --- | --- |
-| Collect all document facts | `MarkdownParser.Parse` |
-| Select specific outputs | `MarkdownParser.Analyze` with `MarkdownAnalysisParts` |
-| Traverse the tree for rendering or transformations | `MarkdownParser.ParseWithSyntax` |
-| Locate the YAML prefix and body | `MarkdownParser.ScanFrontMatter` |
-| Extract prose for proofreading | `MarkdownDocument.ExtractProseSegments` |
-| Convert between line positions, UTF-16, UTF-8 and Unicode scalars | `TextCoordinateIndex` |
+## Map decoded text to original UTF-16 source spans
 
-The default grammar is CommonMark 0.31.2. Pass `new MarkdownParseOptions(profileId: MarkdownProfile.Documentation)` for tables, task lists, footnotes, math, YAML front matter and other extensions. Set `MarkdownFeatures` to choose individual extensions.
+The decoded heading is `A & B`. Select the ampersand at zero-based offset 2.
 
-Before editing source or updating an index, inspect `Status`, `Coverage` and `Diagnostics`.
+```csharp
+using System;
+using System.Linq;
+using Syntamark;
 
-[Migration](docs/migration-v4.md) · [Public API](docs/public-features.md) · [Syntax tree](docs/syntax-design.en.md) · [YAML](docs/native-yaml.md) · [Selective analysis](docs/selective-analysis.md) · [Roslyn](docs/roslyn-integration.md) · [Performance](docs/performance.md) · [Resource verification](docs/formal-verification.md) · [Changelog](CHANGELOG.md)
+const string raw = "# A &amp; B";
+var doc = MarkdownParser.Parse(raw, "site", "guide.md");
+var map = doc.Headings.Single().Text.Map(new SourceSpan(2, 1));
+var range = map.RawFragments.Single();
+Console.WriteLine($"{range.Start} {range.Length} {map.Precision}");
+Console.WriteLine(raw.Substring(range.Start, range.Length));
+```
 
-Syntamark uses the [MIT license](LICENSE). See [third-party notices](THIRD-PARTY-NOTICES.md) for data sources and licenses.
+```text
+4 5 CoveringTokens
+&amp;
+```
+
+Each original `SourceSpan` gives a start and length in UTF-16 code units. `CoveringTokens` means the range includes the entire source token. Check all fragments, mapping precision and the current document version before editing.
+
+## Choose CommonMark or documentation extensions
+
+`Parse`, `Analyze` and `ParseWithSyntax` default to CommonMark 0.31.2, tested against all 652 specification examples. Enable YAML front matter, tables, task lists, strikethrough, autolinks, GitHub alerts, footnotes, directives and math with the documentation preset.
+
+```csharp
+using System;
+using Syntamark;
+
+var options = new MarkdownParseOptions(profileId: MarkdownProfile.Documentation);
+var result = MarkdownParser.Analyze("---\ntitle: Guide\n---\n# Intro",
+    MarkdownAnalysisParts.FrontMatter, "site", "guide.md", options: options);
+Console.WriteLine(result.FrontMatter?.State);
+```
+
+This prints `Parsed`. A front-matter-only request skips the Markdown body. Passing `features:` replaces the preset mask. If parsing stops early, inspect `Status`, `Diagnostics` and `Coverage` before updating an index.
+
+## Find an API by task
+
+| Task | C# API | Guide |
+| --- | --- | --- |
+| Index headings, links and sections | `MarkdownParser.Parse` | [Public API](docs/public-features.md) |
+| Extract only selected facts | `MarkdownParser.Analyze` | [Selective analysis](docs/selective-analysis.md) |
+| Walk the AST for rendering or transforms | `MarkdownParser.ParseWithSyntax` | [Syntax tree](docs/syntax-design.en.md) |
+| Select individual GFM features or footnotes | `MarkdownFeatures` | [Profiles](docs/profile-design.en.md) |
+| Find front matter boundaries | `MarkdownParser.ScanFrontMatter` | [YAML](docs/native-yaml.md) |
+| Preserve the original YAML file bytes | `YamlParser.ParseUtf8` | [Standalone YAML](docs/native-yaml.md) |
+| Extract visible prose and skip code | `MarkdownDocument.ExtractProseSegments` | [Proofreading](docs/prose-consumer.en.md) |
+| Convert UTF-8, UTF-16 and line positions | `TextCoordinateIndex` | [Coordinates](docs/prose-consumer.en.md) |
+| Diagnose Markdown in Roslyn AdditionalFiles | `MarkdownParser.Analyze` | [Roslyn](docs/roslyn-integration.md) |
+
+## Upgrade and verification
+
+[Upgrade to v4](docs/migration-v4.md) · [CommonMark conformance](docs/commonmark-support.en.md) · [Limits and cancellation](docs/safety.md) · [Benchmarks](docs/performance.md) · [Bounded checks](docs/formal-verification.md) · [Changelog](CHANGELOG.md)
+
+[MIT license](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md)

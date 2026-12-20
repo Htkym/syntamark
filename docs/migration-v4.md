@@ -64,6 +64,15 @@ if (result.Status == MarkdownParseStatus.Complete)
 
 This example prints `Show section-0 display`. Request `MarkdownAnalysisParts.AllFacts` if the index also needs YAML, fences and paragraphs. Report incomplete coverage on `LMD003`. Repeating the same parse with the same limits cannot restore completeness.
 
+## Check one document before rebuilding
+
+- Compare both profiles on a file containing YAML, a table, raw HTML and two equal headings. Check the new slugs and links before changing published URLs.
+- With a BOM and CRLF present, slice the original string at the reported span. Check a decoded entity, an empty destination and a reference definition.
+- Give the editor a new snapshot with a new version. Reject any edit still pointing to the previous version.
+- Limit the scan budget to force a partial result. Verify that it cannot overwrite a complete index.
+
+The [v4 consumer examples](contracts/markdown-consumer-conformance-v4.json) give exact strings and expected values for checking a client.
+
 ## Rebuild stored data
 
 The contract version is `4.0`. The effective feature mask contributes to `OptionsHash`. Separate old cache entries and rebuild heading IDs, references and ranges. Section keys identify sections within one result.

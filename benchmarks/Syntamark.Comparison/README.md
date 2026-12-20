@@ -1,4 +1,12 @@
-# Compare Markdown parsers
+# Compare Syntamark 4 with Markdig and Syntamark 3
+
+Choose the runner by the question you need to answer. The [performance report](../../docs/performance.md) lists the measured assemblies and input sizes.
+
+| Question | Runner | Scope |
+| --- | --- | --- |
+| How much time and memory does a complete parse use? | `Run-Proposal.ps1` | The same input, with each library returning its own representation |
+| How fast can both parsers extract equivalent values? | `Run.ps1` | Matching facts and Roslyn positions on common fixtures |
+| How do selective queries compare? | `--requested-common` | Headings, links and fences only |
 
 ## Measure the v4 workloads
 
@@ -63,6 +71,9 @@ The baseline build maps its temporary extraction directory to a fixed compiler p
 | `Guides.FrontOnly` | Analyze only the YAML prefix |
 | `Guides.Structure` | Analyze headings, sections and fences |
 | `Guide.Parse` | Parse the median-length guide |
+| `Guides.FrontOnly` | Parse the YAML values, skipping the body |
+| `Guides.Structure` | Select headings, sections and fenced code |
+| `Guide.Parse` | Parse one median-length guide |
 | `Guides.Selected` | Analyze headings and links |
 | `Guides.AllFacts` | Analyze all facts available in that version |
 | `Guides.ScanFrontMatter` | Scan header delimiters and the body boundary |

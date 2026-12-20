@@ -1,23 +1,32 @@
-# 散文の抽出と原文の位置
+# Syntamark 4 で校正する文章を抽出して原文の位置に戻す
+
+[English](prose-consumer.en.md) | 日本語
 
 `MarkdownDocument.ExtractProseSegments()` は、見出し、段落、表のセルから校正する文章を文書順に取り出します。引用やリストの中の段落、リンクの表示名も対象です。各断片の `Map` に断片内の UTF-16 範囲を渡すと、元の Markdown 上の位置が分かります。
 
 ```csharp
+using System;
+using System.Linq;
 using Syntamark;
 
 var document = MarkdownParser.Parse("# A &amp; B", "editor", "guide.md");
 var prose = document.ExtractProseSegments();
 var heading = prose[0];
 var mapping = heading.Map(new SourceSpan(2, 1));
+var span = mapping.RawFragments.Single();
+Console.WriteLine($"{heading.Text} {span.Start} {span.Length} {mapping.Precision}");
 ```
 
-`heading.Text` は `A & B` です。ここで選んだ `&` の原文は `&amp;` で、`mapping.RawFragments` は開始位置 4、長さ 5 の範囲を含みます。精度は `CoveringTokens` です。引用の改行などをまたぐと、戻り値が複数の範囲に分かれることもあります。自動修正の前に、精度と原文のバージョンを確認してください。
+出力は `A & B 4 5 CoveringTokens` です。`heading.Text` は `A & B` です。ここで選んだ `&` の原文は `&amp;` で、`mapping.RawFragments` は開始位置 4、長さ 5 の範囲を含みます。精度は `CoveringTokens` です。引用の改行などをまたぐと、戻り値が複数の範囲に分かれることもあります。自動修正の前に、精度と原文のバージョンを確認してください。
 
 ## 校正対象を絞る
 
 `ProseExtractionOptions` の各項目は既定で `true` です。次の例では見出しと表のセルを残し、段落とリンクの表示名を除きます。
 
 ```csharp
+using Syntamark;
+
+var document = MarkdownParser.Parse("# Guide\n\nRead [this](guide.md).", "editor", "guide.md");
 var selection = document.ExtractProseSegments(new ProseExtractionOptions
 {
     IncludeParagraphs = false,
@@ -34,13 +43,15 @@ var selection = document.ExtractProseSegments(new ProseExtractionOptions
 既定の `MarkdownProfile.CommonMark` では先頭の YAML らしい記述や表に見える段落も Markdown の本文です。囲みのない URL も本文に残る場合があります。先頭の YAML を除外し、GFM の表をセルごとに校正する場合は、解析時に `MarkdownProfile.Documentation` を指定してください。
 
 ```csharp
+using Syntamark;
+
 var options = new MarkdownParseOptions(profileId: MarkdownProfile.Documentation);
 const string markdown = "---\ntitle: Guide\n---\n| 項目 |\n| --- |\n| 本文 |";
 var guide = MarkdownParser.Parse(markdown, "editor", "guide.md", options: options);
 var segments = guide.ExtractProseSegments();
 ```
 
-`Exclusions` に除外理由と原文の範囲が入ります。構文木を取得できなければ `HasSyntax` は `false` で、理由は `syntax-unavailable` です。除外する構文の位置が不明なら、断片を返しません。文字列と原文との対応が不明な部分も選択から外します。結果が空のときは、文書の `Status` と `Coverage` を確認してください。
+`Parse` は散文の抽出に必要な構造を保持します。`Analyze` を使う場合は [要求する項目](selective-analysis.ja.md) を確認してください。`Exclusions` に除外理由と原文の範囲が入ります。構文木を取得できなければ `HasSyntax` は `false` で、理由は `syntax-unavailable` です。除外する構文の位置が不明なら、断片を返しません。文字列と原文との対応が不明な部分も選択から外します。結果が空のときは、文書の `Status` と `Coverage` を確認してください。
 
 ## UTF-16、UTF-8、Unicode スカラー、行と列
 
@@ -57,13 +68,17 @@ var segments = guide.ExtractProseSegments();
 校正ツールが先頭の BOM を 1 個除き、CRLF と CR を LF にそろえる場合は、`normalize: true` で索引を作ります。`Text`、スカラー数、バイト数は正規化後の値です。UTF-16 オフセットは常に元の文字列を指します。取り除いた BOM や CRLF の途中は指定できません。
 
 ```csharp
+using System;
+using Syntamark;
+
 var index = new TextCoordinateIndex("\uFEFFA😀\r\nB\rC\n", normalize: true);
 var emoji = index.ToRaw(1, 1);
 var newline = index.ToRaw(2, 1);
 var firstLine = index.ToRawLine(1);
+Console.WriteLine($"{emoji.Start} {newline.End} {firstLine.Length}");
 ```
 
-`emoji` は元の UTF-16 範囲 `[2, 4)`、`newline` は CRLF 全体の `[4, 6)`、`firstLine` は改行を含まない `[1, 4)` です。
+出力は `2 6 3` です。`emoji` は元の UTF-16 範囲 `[2, 4)`、`newline` は CRLF 全体の `[4, 6)`、`firstLine` は改行を含まない `[1, 4)` です。
 
 ## Yomiyasu で校正する
 

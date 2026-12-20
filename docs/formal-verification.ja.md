@@ -1,4 +1,4 @@
-# Markdown の資源制限を検証する
+# Syntamark 4 の資源制限を検証する
 
 [English](formal-verification.md) | 日本語
 
@@ -10,6 +10,8 @@ dotnet test --project tests/Syntamark.Conformance -c Release
 ```
 
 最初のコマンドは Safety プロジェクトをロックファイルどおりに復元し、Microsoft.Testing.Platform で xUnit v3 のテストを実行します。制限時間は復元と両ランタイムのテストを合わせて 5 分です。次のコマンドでは座標変換と構文木の範囲も確認できます。5 スイートをまとめて実行するには `dotnet test -c Release` を使ってください。
+
+Safety の 52 件は全 5 スイートの実行結果にも含まれます。[設定値と停止理由](safety.ja.md) を確認してから結果を読み取ってください。
 
 ## 検査の範囲
 
@@ -27,11 +29,11 @@ dotnet test --project tests/Syntamark.Conformance -c Release
 
 [座標変換の検査](../tests/Syntamark.Conformance/CoordinateTests.cs) では各ランタイムで 1 万件の入力を生成し、正規化の有無の両方で検査します。比較の基準は .NET の UTF-8 バイト数、Unicode スカラー列挙、改行での分割です。[入れ子の検査](../tests/Syntamark.Conformance/ContainerTests.cs) は 1 万通りの断片の組み合わせで、各ノードが原文と親の範囲に収まるかを調べます。
 
-これらの検査が対象とするのは、指定した範囲の入力です。任意の入力での停止、メモリ使用量や応答時間の上限を証明するものではありません。[資源制限の仕様](safety.md) も参照してください。
+これらの検査が対象とするのは、指定した範囲の入力です。任意の入力での停止、メモリ使用量や応答時間の上限を証明するものではありません。[資源制限の仕様](safety.ja.md) も参照してください。
 
 ## 失敗の再現
 
-[v4 の検査記録](../eng/formal/v4-mutation.json) には対象コード、テスト、ローカルでの結果を記載しています。隔離したコピーでネスト制限を固定値 200 に変えると、各ランタイムで 6 件が失敗しました。元のファイルを復元すると 52 件すべてが成功しました。[v3 の記録](../eng/formal/sm07-mutation.json) は廃止した編集セッションが対象です。
+[v4 の検査記録](../eng/formal/v4-mutation.json) には対象コード、テスト、ローカルでの結果を記載しています。隔離したコピーでネスト制限を固定値 200 に変えると、各ランタイムで 6 件が失敗しました。元のファイルを復元すると 52 件すべてが成功しました。
 
 CsCheck が反例を報告したら、一時的なシェルで `CsCheck_Seed` に表示された値を設定します。対象のテストに `-- --filter-method Class.Method` を指定して再現し、実行後は変数を削除してください。不具合を示す入力は回帰テストに残します。
 

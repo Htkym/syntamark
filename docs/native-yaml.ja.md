@@ -1,8 +1,16 @@
-# ネイティブ YAML を解析する
+# Syntamark 4 で YAML ファイルと Markdown のフロントマターを解析する
 
-[English](native-yaml.md) | [日本語](native-yaml.ja.md)
+[English](native-yaml.md) | 日本語
 
 `YamlParser` は単一文書向けの `native-yaml/1` を実装しています。アプリとアナライザーで同じ `Syntamark` パッケージを使えます。YamlDotNet への依存はありません。構文とスカラーの意味を解析し、C# オブジェクトの生成やスキーマの検証は利用側で行います。
+
+| 入力 | 呼び出し | 位置の基準 |
+| --- | --- | --- |
+| YAML 文字列 | `YamlParser.Parse` | 文字列の先頭 |
+| UTF-8 ファイル | `YamlParser.ParseUtf8` | BOM を含めて復号した UTF-16 文字列の先頭 |
+| Markdown のヘッダー | `MarkdownParser.Analyze` に `FrontMatter` と `MarkdownProfile.Documentation` を指定 | Markdown 文書全体の先頭 |
+
+## マッピングの値を読む
 
 ```csharp
 using System;
@@ -15,6 +23,8 @@ if (yaml.Status == MarkdownParseStatus.Complete && yaml.Root is { Kind: Markdown
         Console.WriteLine($"{entry.Key.Value}: {entry.Value.Kind}");
 }
 ```
+
+この例は `title: Scalar`、`tags: Sequence`、`enabled: Scalar` を原文の順に出力します。
 
 ## 対応する構文
 
@@ -51,6 +61,8 @@ if (yaml.Status == MarkdownParseStatus.Complete && yaml.Root is { Kind: Markdown
 単独の `YamlParser.Parse` と `ParseUtf8` がキャンセルを検出すると、`Status` が `Failed`、`Root` が `null` となり、`Canceled` の診断が付きます。フロントマターを含む Markdown の解析中にキャンセルを検出した場合は `OperationCanceledException` が発生します。
 
 ## 元のバイト列と位置
+
+この例を実行する前に、作業ディレクトリに UTF-8 の `metadata.yaml` を用意してください。
 
 ```csharp
 using System.IO;

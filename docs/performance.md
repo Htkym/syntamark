@@ -1,31 +1,70 @@
-# Performance
+# Syntamark 4 performance
 
-## 3.0.0 allocation measurements
+English | [日本語](performance.ja.md)
 
-The accepted local SM-04 run (A8) measured the three retained changes against the rebuilt 2.0.0 baseline (`47c997f`). Each fixture saved the same number of allocated bytes per operation in all eight rounds on .NET 10.0.15 and .NET 11.0.0. The time ratios compare the candidate with the two baseline deployments on the same runtime. [Raw samples and decisions](../benchmarks/Syntamark.Benchmarks/Results/sm04/measurements.json)
+Parsing 45 Japanese guides with facts and syntax took 0.763 ms and allocated 1,297,952 bytes. Allocation fell 86.3% compared with v3.0.0 on the same inputs.
 
-| Retained change and fixture | Bytes saved per operation on each runtime | .NET 10 median time ratio | .NET 11 median time ratio |
-|---|---:|---:|---:|
-| Reuse line text for space-only indentation (`nested-indentation`) | 33,029.6 | 0.967 | 0.979 |
-| Slice plain table cells directly and build escaped cells on demand (`gfm-table`) | 5,440 | 0.964 | 0.983 |
-| Append YAML block scalar content using offsets (`yaml-scalars`) | 8,192 | 0.853 | 0.892 |
+## Inputs and method
 
-The Release measurements ran in eight interleaved fresh-process rounds on one Windows host with tiered compilation disabled. The 2.0.0 baseline predates `net11.0`, so both controls used identical copies of its `net10.0` binary under each runtime. The candidate used its matching asset for each runtime. Each round divided the candidate time by the geometric mean of the two baseline times. Across 40 workloads per runtime, no median candidate slowdown exceeded the largest per-round timing spread for that workload's baseline copies. CPU snapshots ranged from roughly 40% to 100%, and the largest same-binary timing ratios were 3.45× on .NET 10 and 3.35× on .NET 11. The allocation savings apply to these fixtures. The timing results leave smaller regressions unresolved.
+[GuideCorpus.cs](../benchmarks/Syntamark.Comparison/GuideCorpus.cs) generates a substitute for the unavailable DigitalSignage documents. It matches the aggregate length and nonblank line count. Content and syntax frequencies differ.
 
-Allocation savings and conformance parity supported the three retained changes. The `SearchValues` and `GeneratedRegex` trials showed zero measured allocation savings and were left out. The accepted timing conclusion uses A8; earlier timing trials are historical. Strict CommonMark passed 652 of 652 examples on both runtimes and with the separate `netstandard2.0` build. The default compatibility profile had the same results as the baseline across all tested builds (521 passed, 129 failed, 2 not observable). These are local results for the measured code.
+The 45 guides contain 96,946 UTF-16 units and 1,810 nonblank lines. They include YAML, headings, lists, quotes, tables, fences and references. Validation found 180 headings, 111 links, 45 fences, 45 inline code spans, 856 text regions and 4,051 syntax nodes.
 
-For fixture definitions and runner options, see the [query and syntax benchmark](../benchmarks/Syntamark.Benchmarks/README.md) and the [bounded Markdig comparison](../benchmarks/Syntamark.Comparison/README.md).
+The runs took place on December 21, 2026 in Japan. They used Windows, one Core Ultra 7 258V logical processor (mask 2), .NET 11.0.0, Release and workstation GC. Tiered compilation was off.
 
-## Syntax retention
+Each process loaded v3.0.0 (`41d4708`, default profile), v4.0.0 (`d9f503a`, `syntamark/4`) and Markdig 1.5.1. Markdig used `UseAdvancedExtensions()` and `UsePreciseSourceLocation()`.
 
-Use `MarkdownParser.Parse` when you need facts and `MarkdownParser.ParseWithSyntax` when you need to traverse syntax. The syntax view allocates additional nodes and takes time to build. Retaining a node can keep the original input string alive.
+Each process reversed the workload order between rounds. Four warmup rounds preceded fifteen measured rounds. The tables show the median of three independent process medians. Ranges show the smallest and largest process medians. Allocation counts managed bytes on the current thread.
 
-`ParseWithSyntax` charges the output budget for additional nodes and the scan budget for building the view. With the same input and limits, it can stop earlier than a facts-only parse. Inspect `Facts.Status` and diagnostics before interpreting a null `Root`. [Syntax view](syntax-design.en.md) · [Resource limits](safety.md)
+## Totals for 45 guides
 
-## Mapping and line lookup
+| Operation | v3 ms | v4 ms | v4 median range (ms) | v3 bytes | v4 bytes | Allocation reduction |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Parse` | 3.65683 | 0.75292 | 0.75232–0.76604 | 6,652,930 | 1,286,312 | 80.7% |
+| `ParseWithSyntax` | 4.81203 | 0.76312 | 0.75616–0.77364 | 9,485,458 | 1,297,952 | 86.3% |
+| `Analyze(Headings \| Links)` | 3.08082 | 0.40411 | 0.40091–0.41553 | 5,321,776 | 401,512 | 92.5% |
+| `Analyze(AllFacts)` | 3.69434 | 0.75388 | 0.75298–0.75805 | 6,763,147 | 1,288,832 | 80.9% |
+| `ScanFrontMatter` | 0.01242 | 0.00886 | 0.00860–0.00894 | 30,576 | 13,320 | 56.4% |
 
-`MarkdownTextProjection.Map(RawSpan)` maps a decoded range to raw fragments and reports its precision. A range spanning escapes, entities or newline normalization can return `CoveringTokens`. Incomplete or unavailable mappings can return `Partial` or `Unknown`. Inspect the fragments and precision before choosing a source range for an edit. The lookup reuses internal segment data, and the result can allocate.
+Markdig built its tree in 0.82580 ms (0.81993–0.83069 ms) and allocated 1,106,019 bytes. On these guides, v4 `ParseWithSyntax` had a lower time median in all three runs. Markdig allocated fewer bytes. The two operations return different representations.
 
-`MarkdownDocument.GetLinePosition(int)` converts a zero-based raw UTF-16 offset to a one-based line and column. The offset of the LF in CRLF maps to column 1 of the next line. The first nonzero lookup scans the input. A second nonzero lookup builds a line index for that document. Offset 0 alone leaves the index unbuilt. The index stays with the document and reduces repeated scanning after construction.
+`Analyze(FrontMatter)` read YAML values in 0.06828 ms with 149,400 bytes allocated. Selecting headings, sections and fences took 0.31715 ms and allocated 310,248 bytes.
 
-Which costs matter depends on the document, query range, profile and runtime. A single lookup or a small document may gain little from an index. Measure elapsed time, allocations and retained memory separately.
+One `Analyze(AllFacts)` call per document returned inline code and section ownership. All 45 inputs completed validation with zero diagnostics and zero `LMD003` retries. This exercises the Syntamark API. The comparison excludes downstream SharpDeps and LithoSharp integration.
+
+## Stateless parsing after editing
+
+The runner replaces one character near the middle of a 175,447-unit design document before timing. It passes the edited input to a new `Parse` call each time.
+
+| Input | v3 ms | v4 ms | v4 median range (ms) | v4 bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Design document | 7.83634 | 1.08434 | 1.07070–1.09502 | 1,473,032 |
+| Median-length guide (2,158 units) | Unmeasured | 0.01847 | 0.01838–0.01855 | 33,680 |
+
+The targets use medians. A sample averages ten passes over the guides or design document, or 450 parses for the single guide. Individual design samples ranged from 0.97373 to 3.99122 ms. Scheduling and collection pauses can affect any request. These observations establish no worst-case guarantee.
+
+## Mapping a decoded character
+
+Each sample looks up 1,000 single-character ranges at varying positions. The table gives microseconds per lookup. Validation checks the five original characters of each `&amp;` token for both a projection and a two-stage map.
+
+| Segments | v3 projection | v4 projection | v3 composed | v4 composed |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 0.841 | 0.118 | 1.417 | 0.602 |
+| 1,000 | 7.195 | 0.153 | 6.245 | 0.693 |
+| 10,000 | 72.145 | 0.192 | 55.640 | 0.967 |
+
+Binary search finds the first candidate. The subsequent scan visits the overlapping segments. Per-map lookup costs O(log S + K) for S segments and K overlaps. A composed map indexes its upstream snapshots on the first call.
+
+## Reproduce the comparison
+
+Use the [three-process procedure](../benchmarks/Syntamark.Comparison/README.md). To reproduce the Windows CPU setting, first run `(Get-Process -Id $PID).ProcessorAffinity = 2` in a dedicated PowerShell process. Each report includes raw samples and corpus hashes. The summarizer checks that assembly and input hashes match across reports.
+
+A separate CommonMark comparison at `1818827` used the `larger` fixture and four processes. Extracting equivalent headings, links and fences took 0.49748 ms with Syntamark and 0.29305 ms with Markdig. The relative performance on the guides does not generalize to every syntax mix or operation.
+
+| Measured assembly | SHA-256 |
+| --- | --- |
+| `Syntamark.V3.dll` | `419eaac203468994c4bcc48b4f212ac3c8b084c60ee297873d8ec525b775bc2a` |
+| `Syntamark.dll` (net11.0) | `4bfd6c2335df6dd28cf7f2782e7e8fc86bc2423868c0c35ace9d9a779b01c138` |
+| `Markdig.dll` | `1386c42c5e40e6b746673a068e32e95e8fbf31017b05784d47e4ea695c82eb63` |
+
+[Previous measurements](https://github.com/Htkym/syntamark/blob/41d47084b7bf20dccafce107601fecc272a04ca6/docs/performance.md) · [Conformance tests](../tests/Syntamark.Conformance/README.md)

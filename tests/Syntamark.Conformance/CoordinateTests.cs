@@ -9,8 +9,8 @@ public sealed class CoordinateTests
     public void UnicodeBoundariesRoundTrip()
     {
         var scalar = Gen.Int[0, 0x10ffff].Where(Rune.IsValid).Select(char.ConvertFromUtf32);
-        var common = Gen.OneOfConst("\uFEFF", "\r", "\n", "\r\n", "a", "文", "😀", "e\u0301", "👩‍💻");
-        Gen.OneOf(scalar, common).Array[0, 24].Sample(parts =>
+        var common = Gen.OneOf<string>("\uFEFF", "\r", "\n", "\r\n", "a", "文", "😀", "e\u0301", "👩‍💻");
+        Gen.OneOf<string>(scalar, common).Array[0, 24].Sample(parts =>
         {
             var raw = string.Concat(parts);
             Verify(raw, false);

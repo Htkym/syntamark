@@ -126,12 +126,19 @@ public sealed class ResourceLimitTests
             Assert.True(limited.Status == MarkdownParseStatus.Partial, $"{profile}/{name}: expected a scan limit.");
             Assert.Contains(limited.Diagnostics, diagnostic => diagnostic.Origin == "resource" && diagnostic.Reason == "scan");
         }
+    }
 
+    [Theory]
+    [InlineData(MarkdownProfile.CommonMark)]
+    [InlineData(MarkdownProfile.Documentation)]
+    public void GeneratedMarkdownPreservesSourceRanges(string profile)
+    {
+        var options = new MarkdownParseOptions(profileId: profile);
         const string alphabet = "[]()<>`*_&;\\ \r\nab";
-        Gen.Int[0, alphabet.Length - 1].Array[128].Sample(indices =>
+        Gen.OneOf<char>(alphabet.ToCharArray()).Array[128].Sample(chars =>
         {
-            var raw = new string(indices.Select(index => alphabet[index]).ToArray());
-            Assert.NotEqual(MarkdownParseStatus.Failed, Parse(raw, new MarkdownParseOptions(profileId: profile)).Status);
+            var raw = new string(chars);
+            Assert.NotEqual(MarkdownParseStatus.Failed, Parse(raw, options).Status);
         }, iter: 32, threads: 1);
     }
 

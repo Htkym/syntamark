@@ -19,6 +19,7 @@ internal static partial class BlockParser
         internal SourceSpan? ExpandedPrefix { get; init; }
         internal int Column { get; init; }
         internal string? IndentText { get; init; }
+        internal int RawOffset(int local) => Offset + (local - Padding);
     }
 
     private sealed class LineBuffer(int capacity = 0) : IDisposable
@@ -416,7 +417,7 @@ internal static partial class BlockParser
             if (closingKind is 1 or 2)
             {
                 var start = acc[0].Offset;
-                var end = Lines[index - 1].Offset + Lines[index - 1].Text.Length;
+                var end = RawEnd(Lines[index - 1]);
                 blocks.Add(new MarkdownHeadingNode(closingKind, [], new SourceSpan(start, end - start))
                 {
                     RawContent = Resolve ? InlineContent(acc) : null,
@@ -454,7 +455,7 @@ internal static partial class BlockParser
                     return;
             }
             var start = acc[0].Offset;
-            var end = acc[^1].Offset + acc[^1].Text.Length;
+            var end = RawEnd(acc[^1]);
             var span = new SourceSpan(start, end - start);
             if (Resolve && !context!.CaptureUnsupportedSyntax && TryPlainLines(acc, span, out var paragraph))
             {
@@ -524,7 +525,7 @@ internal static partial class BlockParser
             var stripped = line.Text.TrimStart(' ', '\t');
             return stripped.Length == line.Text.Length
                 ? line
-                : new Line(stripped, line.Offset + (line.Text.Length - stripped.Length) - line.Padding, line.Break)
+                : new Line(stripped, line.RawOffset(line.Text.Length - stripped.Length), line.Break)
                 {
                     Lazy = line.Lazy,
                     ParagraphIndentColumns = context?.CaptureUnsupportedSyntax == true ? CountIndent(line.Text, 0, context).Columns : 0,
@@ -666,7 +667,7 @@ internal static partial class BlockParser
                         context?.Scan(8);
                         closeRun++;
                     }
-                    closing = new SourceSpan(Lines[cursor].Offset + closeIndent.Chars - Lines[cursor].Padding, closeRun);
+                    closing = new SourceSpan(Lines[cursor].RawOffset(closeIndent.Chars), closeRun);
                     cursor++;
                     break;
                 }
@@ -925,8 +926,7 @@ internal static partial class BlockParser
                 endLine--;
             }
 
-            var end = Lines[endLine].Offset + Lines[endLine].Text.Length;
-            var span = new SourceSpan(start, end - start);
+            var end = RawEnd(Lines[endLine]);
             while (content.Count > 0 && IsBlank(content[^1].Text, context))
             {
                 context?.Scan(8);
@@ -934,6 +934,7 @@ internal static partial class BlockParser
             }
 
             var children = new Parser(content, cancellationToken, resolveInlines: Resolve, references: References, context: context).ParseRange(0, content.Count, depth + 1);
+            var span = ContainerSpan(start, end, children);
             if (name.Length != 0 && Directives.IsAdmonitionName(name))
             {
                 block = new MarkdownAdmonitionNode(
@@ -968,7 +969,7 @@ internal static partial class BlockParser
                 if (!IsBlank(Lines[cursor].Text, context) && IsMathFence(Lines[cursor].Text))
                 {
                     var start = Lines[index].Offset;
-                    var end = Lines[cursor].Offset + Lines[cursor].Text.Length;
+                    var end = RawEnd(Lines[cursor]);
                     next = cursor + 1;
                     while (content.Count > 0 && content[^1].Length == 0)
                     {
@@ -1070,7 +1071,7 @@ internal static partial class BlockParser
             heading = new MarkdownHeadingNode(level, [], SpanOf(line));
             if (!Resolve || !NeedsAllInlines && !context!.Wants(MarkdownAnalysisParts.Headings) && !NeedsInline(content))
                 return true;
-            var offset = line.Offset + contentStart - line.Padding;
+            var offset = line.RawOffset(contentStart);
             if (!context!.CaptureUnsupportedSyntax && content.Length > 0 && !InlineParser.HasMarkup(content))
             {
                 context.Scan(8L * content.Length);
@@ -1251,10 +1252,10 @@ internal static partial class BlockParser
                         contentColumn++;
                     }
 
-                    var quoteLine = new Line(stripped, line.Offset + removed - line.Padding, line.Break)
+                    var quoteLine = new Line(stripped, line.RawOffset(removed), line.Break)
                     {
                         Padding = padding,
-                        ExpandedPrefix = padding > 0 ? new SourceSpan(line.Offset + removed - line.Padding - 1, 1) : null
+                        ExpandedPrefix = padding > 0 ? new SourceSpan(line.RawOffset(removed) - 1, 1) : null
                     };
                     content.Add(ExpandIndentLine(quoteLine, contentColumn));
                     tailCache = null;
@@ -1290,20 +1291,17 @@ internal static partial class BlockParser
             }
 
             var end = RawEnd(Lines[endLine]);
-            var span = new SourceSpan(start, end - start);
             if (context?.Options.Has(MarkdownFeatures.GitHubAlerts) == true && content.Count > 0 && TryParseAlertTag(content[0].Text, out var kind))
             {
                 var children = new Parser(content, cancellationToken, resolveInlines: Resolve, references: References, context: context)
                     .ParseRange(1, content.Count, depth + 1);
-                block = new MarkdownAdmonitionNode(kind, Directives.DefaultTitle(kind), children.AsReadOnly(), span);
+                block = new MarkdownAdmonitionNode(kind, Directives.DefaultTitle(kind), children.AsReadOnly(), ContainerSpan(start, end, children));
                 return true;
             }
 
             var inner = new Parser(content, cancellationToken, resolveInlines: Resolve, references: References, context: context).ParseRange(0, content.Count, depth + 1);
-            if (inner.Count != 0 && inner[^1].Span.End > span.End)
-                span = new SourceSpan(span.Start, inner[^1].Span.End - span.Start);
             if (!Resolve || NeedsAllInlines || inner.Count > 0)
-                block = new MarkdownQuoteNode(inner.AsReadOnly(), span);
+                block = new MarkdownQuoteNode(inner.AsReadOnly(), ContainerSpan(start, end, inner));
             return true;
         }
 
@@ -1359,12 +1357,13 @@ internal static partial class BlockParser
                 itemLines.Clear();
                 var markerLine = Lines[cursor];
                 var (taskState, afterMarker) = SplitTask(markerLine.Text, marker.ContentChars);
+                var contentOffset = markerLine.RawOffset(markerLine.Text.Length - afterMarker.Length);
                 if (marker.Padding != 0)
                     afterMarker = new string(' ', marker.Padding) + afterMarker;
-                var initial = new Line(afterMarker, markerLine.Offset + (markerLine.Text.Length - afterMarker.Length), markerLine.Break)
+                var initial = new Line(afterMarker, contentOffset, markerLine.Break)
                 {
                     Padding = marker.Padding,
-                    ExpandedPrefix = marker.Padding > 0 ? new SourceSpan(markerLine.Offset + marker.ContentChars - markerLine.Padding - 1, 1) : null
+                    ExpandedPrefix = marker.Padding > 0 ? new SourceSpan(markerLine.RawOffset(marker.ContentChars) - 1, 1) : null
                 };
                 itemLines.Add(ExpandIndentLine(initial, markerLine.Column + marker.ContentColumns));
                 cursor++;
@@ -1470,10 +1469,8 @@ internal static partial class BlockParser
                 var itemEnd = itemLines.Count == 0
                     ? RawEnd(markerLine)
                     : RawEnd(itemLines[^1]);
-                if (children.Count != 0)
-                    itemEnd = Math.Max(itemEnd, children[^1].Span.End);
                 if (!Resolve || NeedsAllInlines || children.Count > 0)
-                    items.Add(new MarkdownItemNode(children.AsReadOnly(), taskState, new SourceSpan(itemOffset, itemEnd - itemOffset)));
+                    items.Add(new MarkdownItemNode(children.AsReadOnly(), taskState, ContainerSpan(itemOffset, itemEnd, children)));
             }
 
             next = cursor;
@@ -1701,7 +1698,7 @@ internal static partial class BlockParser
             }
             if (chars == 0)
                 return line with { Column = initialColumn };
-            var after = line.Offset + chars - line.Padding;
+            var after = line.RawOffset(chars);
             var prefixStart = line.ExpandedPrefix?.Start ?? line.Offset;
             var padding = columns - initialColumn;
             var indentText = (line.IndentText ?? new string(' ', line.Padding)) + line.Text.Substring(line.Padding, chars - line.Padding);
@@ -1949,14 +1946,14 @@ internal static partial class BlockParser
                     cells.RemoveRange(headerCells.Count, cells.Count - headerCells.Count);
                 }
 
-                rows.Add(ParseRowCells(cells, line.Offset));
-                cellSpans.Add(RowCellSpans(cells, line.Offset));
+                rows.Add(ParseRowCells(cells, line.RawOffset(0)));
+                cellSpans.Add(RowCellSpans(cells, line.RawOffset(0)));
                 cursor++;
             }
 
             next = cursor;
             var start = header.Offset;
-            var end = Lines[cursor - 1].Offset + Lines[cursor - 1].Text.Length;
+            var end = RawEnd(Lines[cursor - 1]);
             table = new MarkdownTableNode(Freeze.Owned(align), rows, new SourceSpan(start, end - start)) { CellSpans = cellSpans };
             return true;
         }
@@ -2067,26 +2064,14 @@ internal static partial class BlockParser
         return true;
     }
 
-    private static (TextSlice Text, int Chars) StripColumns(TextSlice text, int columns, ParseContext? context = null)
+    private static SourceSpan ContainerSpan(int start, int end, List<MarkdownBlock> children)
     {
-        if (context is not null)
-        {
-            var indent = CountIndent(text, 0, context);
-            return (new string(' ', Math.Max(0, indent.Columns - columns)) + text[indent.Chars..], indent.Chars);
-        }
-        var consumed = 0;
-        var index = 0;
-        while (index < text.Length && consumed < columns && (text[index] is ' ' or '\t'))
-        {
-            context?.Scan(8);
-            consumed = text[index] == '\t' ? consumed + (4 - (consumed % 4)) : consumed + 1;
-            index++;
-        }
-
-        return (text[index..], index);
+        if (children.Count != 0)
+            end = Math.Max(end, children[^1].Span.End);
+        return new SourceSpan(start, end - start);
     }
 
     private static int RawStart(Line line) => line.ExpandedPrefix?.Start ?? line.Offset;
-    private static int RawEnd(Line line) => line.Offset + line.Text.Length - line.Padding;
+    private static int RawEnd(Line line) => line.RawOffset(line.Text.Length);
     private static SourceSpan SpanOf(Line line) => new(RawStart(line), RawEnd(line) - RawStart(line));
 }

@@ -145,7 +145,8 @@ internal static partial class BlockParser
             var activeContext = context!;
             var indent = CountIndent(first.Text, 0, context);
             MarkdownFootnotes.TryMarker(first.Text, indent.Chars, activeContext, out var label, out var markerEnd);
-            var labelSpan = new SourceSpan(first.Offset + indent.Chars + 2, markerEnd - indent.Chars - 3);
+            var start = first.RawOffset(indent.Chars);
+            var labelSpan = new SourceSpan(start + 2, markerEnd - indent.Chars - 3);
             var normalized = NormalizeLabel(InlineParser.DecodeEscapesAndEntities(label, context), context);
             var binding = Resolve ? activeContext.Footnotes.Define(normalized, labelSpan, activeContext)
                 : (Binding: new MarkdownFootnoteBinding(), Duplicate: false);
@@ -158,7 +159,7 @@ internal static partial class BlockParser
                 contentStart++;
             }
             using var content = new LineBuffer();
-            content.Add(new Line(first.Text[contentStart..], first.Offset + contentStart, first.Break));
+            content.Add(new Line(first.Text[contentStart..], first.RawOffset(contentStart), first.Break));
             var cursor = index + 1;
             var last = index;
             while (cursor < to)
@@ -179,21 +180,20 @@ internal static partial class BlockParser
                     {
                         activeContext.Scan();
                         var blank = Lines[cursor++];
-                        content.Add(new Line(string.Empty, blank.Offset + blank.Text.Length, blank.Break));
+                        content.Add(new Line(string.Empty, RawEnd(blank), blank.Break));
                     }
                     continue;
                 }
                 if (CountIndent(line.Text, 0, context).Columns < 4)
                     break;
-                var stripped = StripColumns(line.Text, 4, context);
-                content.Add(new Line(stripped.Text, line.Offset + stripped.Chars, line.Break));
+                content.Add(StripLine(line, 4));
                 last = cursor++;
             }
             var children = new Parser(content, cancellationToken, resolveInlines: Resolve, references: References,
                 context: context).ParseRange(0, content.Count, depth + 1);
-            var end = Lines[last].Offset + Lines[last].Text.Length;
+            var end = RawEnd(Lines[last]);
             footnote = new MarkdownFootnoteDefinitionNode(label, normalized, labelSpan, children.AsReadOnly(),
-                new SourceSpan(first.Offset + indent.Chars, end - first.Offset - indent.Chars))
+                ContainerSpan(start, end, children))
             { Binding = binding.Binding, IsDuplicate = binding.Duplicate };
             next = cursor;
             return true;

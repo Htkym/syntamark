@@ -27,7 +27,7 @@ internal static partial class BlockParser
                     break;
                 localStarts.Add(buffer.Length);
                 var prefix = lineIndex == index ? indent.Chars : 0;
-                bodyStarts.Add(line.Offset + prefix - line.Padding);
+                bodyStarts.Add(line.RawOffset(prefix));
                 buffer.Append(line.Text.Substring(prefix, line.Text.Length - prefix));
                 if (line.Break.Length != 0)
                     buffer.Append(line.Break);

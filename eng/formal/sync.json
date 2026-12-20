@@ -1,7 +1,7 @@
 {
-  "sourceRevision": "f1c0dcc52593d7cb0edc8edfed46c160a0ab84ab",
-  "verification": "Local feature branch. Requires separate mainline confirmation after integration.",
-  "previousMainline": "41d47084b7bf20dccafce107601fecc272a04ca6",
+  "sourceRevision": "f22f7e83bfac02dc734a59f8e70f3dfb773de8bd",
+  "verification": "Local checks of the release revision. Verify the corresponding main push before publication.",
+  "previousMainline": "ee67ed64879d7b992a4fcfd1ab9d6993f06b0126",
   "sdk": "11.0.100",
   "csCheck": "5.0.2",
   "formal": {
@@ -15,7 +15,7 @@
     "skipped": 0
   },
   "objects": {
-    "src/Syntamark": "d95a6efffe452589fc8417fcf6d8e7db625623c4",
+    "src/Syntamark": "3413b7c846c5b01595d33706a56d0f015350e157",
     "docs/safety.md": "bbc20ddfa3cc532305c645d047e960e13a25e422",
     "global.json": "269797b2bbf6a2a4ec2a1598579db3d80eee7c2b",
     "Directory.Build.props": "ef30254358686ca946820740c70c1db7188ae6c4",

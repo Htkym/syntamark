@@ -1,5 +1,5 @@
 {
-  "sourceRevision": "9f68449d9ad06c88e270552387a5fdff8b740192",
+  "sourceRevision": "f1c0dcc52593d7cb0edc8edfed46c160a0ab84ab",
   "verification": "Local feature branch. Requires separate mainline confirmation after integration.",
   "previousMainline": "41d47084b7bf20dccafce107601fecc272a04ca6",
   "sdk": "11.0.100",
@@ -15,16 +15,16 @@
     "skipped": 0
   },
   "objects": {
-    "src/Syntamark": "ff2691c884fb9ee7e35039fa5a7065288b929122",
-    "docs/safety.md": "8fb041571648d5cef5f294d276ac23ae8956ce90",
+    "src/Syntamark": "d95a6efffe452589fc8417fcf6d8e7db625623c4",
+    "docs/safety.md": "bbc20ddfa3cc532305c645d047e960e13a25e422",
     "global.json": "269797b2bbf6a2a4ec2a1598579db3d80eee7c2b",
     "Directory.Build.props": "ef30254358686ca946820740c70c1db7188ae6c4",
     "eng/Verify-Formal.ps1": "c5dd0ac7d9905dbc76fada0f31224ddcbf45439e",
     "tests/Syntamark.Safety": "61d004759e6f23d8bc8da5b38a187d4b35d8f258",
-    "tests/Syntamark.Conformance": "e5caeaf3c3febe970c8d16a4376f2905d0c97c4c",
+    "tests/Syntamark.Conformance": "3e3e4f18044f6e2f140dc4a44ce1d03ddbbe844d",
     "tests/SourceAssertions.cs": "ac265212fd61033fb0349aaf550118ea7b7709cf",
     "tests/CommonMarkExample.cs": "2f2062ea0ce06beb15173200c96d40b9cd9a341f",
-    "tests/Fixtures/CommonMark/0.31.2": "9696a4f83fd39b775d850287ab842a80e233f56e",
+    "tests/Fixtures/CommonMark/0.31.2": "307aa84561297c5664ec6c331c6808d6a6f02465",
     "tests/Directory.Build.props": "babb58c7d63bad5d00cbc1e087b2534c5c8a327e",
     ".github/workflows/component.yml": "bf88c69176c9d72a17ba572930feeffeda4147bd",
     ".agents/skills/verify-markdown-resource-limits/SKILL.md": "0467b146151693c0374707bc0561a7d884c7122f"

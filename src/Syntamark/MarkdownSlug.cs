@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace Syntamark;
 
@@ -9,33 +10,30 @@ public static class MarkdownSlug
     {
         if (text is null)
             throw new ArgumentNullException(nameof(text));
-        var lower = text.Trim();
-        for (var i = 0; i < lower.Length; i++)
-        {
-            if (!char.IsUpper(lower[i]) && !char.IsHighSurrogate(lower[i])
-                && char.GetUnicodeCategory(lower[i]) != System.Globalization.UnicodeCategory.TitlecaseLetter)
-                continue;
-            lower = lower.ToLowerInvariant();
-            break;
-        }
+        var title = text.Trim();
+        var uppercase = false;
         System.Text.StringBuilder? builder = null;
-        for (var i = 0; i < lower.Length; i++)
+        for (var i = 0; i < title.Length; i++)
         {
-            var c = lower[i];
-            var width = char.IsSurrogatePair(lower, i) ? 2 : 1;
-            if (c is '-' or '_' || char.IsLetterOrDigit(lower, i)
-                || char.GetUnicodeCategory(lower, i) is System.Globalization.UnicodeCategory.NonSpacingMark
-                    or System.Globalization.UnicodeCategory.SpacingCombiningMark or System.Globalization.UnicodeCategory.ConnectorPunctuation)
-                builder?.Append(lower, i, width);
+            var c = title[i];
+            var category = char.GetUnicodeCategory(title, i);
+            var width = char.IsSurrogatePair(title, i) ? 2 : 1;
+            uppercase |= category is UnicodeCategory.UppercaseLetter or UnicodeCategory.TitlecaseLetter;
+            if (c == '-' || category is UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter
+                or UnicodeCategory.TitlecaseLetter or UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter
+                or UnicodeCategory.DecimalDigitNumber or UnicodeCategory.NonSpacingMark
+                or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.ConnectorPunctuation)
+                builder?.Append(title, i, width);
             else
             {
-                builder ??= new System.Text.StringBuilder(lower, 0, i, lower.Length);
+                builder ??= new System.Text.StringBuilder(title, 0, i, title.Length);
                 if (c == ' ')
                     builder.Append('-');
             }
             i += width - 1;
         }
-        return builder?.ToString() ?? lower;
+        var slug = builder?.ToString() ?? title;
+        return uppercase ? slug.ToLowerInvariant() : slug;
     }
 
     /// <summary>Assigns unique slugs across a document, suffixing duplicates with -1, -2, ....</summary>
@@ -56,12 +54,13 @@ public static class MarkdownSlug
 internal sealed class AnchorIds(ParseContext? context = null)
 {
     private readonly HashSet<string> used = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, int> nextSuffix = new(StringComparer.Ordinal);
+    private Dictionary<string, int>? nextSuffix;
     internal string Next(string basis)
     {
         context?.Scan((long)basis.Length * 2);
         if (used.Add(basis))
             return basis;
+        nextSuffix ??= new(StringComparer.Ordinal);
         var suffix = nextSuffix.TryGetValue(basis, out var next) ? next : 1;
         while (true)
         {

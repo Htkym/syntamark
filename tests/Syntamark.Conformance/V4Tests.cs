@@ -64,6 +64,9 @@ public sealed class V4Tests
             var result = MarkdownParser.ParseWithSyntax(raw, "docs", "flags", options: options, cancellationToken: Token);
             Assert.Equal(MarkdownParseStatus.Complete, result.Facts.Status);
             var nodes = result.Root!.DescendantsAndSelf(Token).ToArray();
+            foreach (var node in nodes)
+                if (node.RawSpan is { } span)
+                    Assert.Equal(raw.Substring(span.Start, span.Length), node.GetRawText());
             bool Has(MarkdownSyntaxKind kind) => nodes.Any(n => n.Kind == kind);
             Assert.True(Has(MarkdownSyntaxKind.HtmlBlock));
             Assert.Equal(enabled.HasFlag(MarkdownFeatures.Tables), Has(MarkdownSyntaxKind.Table));
@@ -81,7 +84,7 @@ public sealed class V4Tests
     [Fact]
     public void SyntaxAndSelectedAnalysisAgreeOnNormalizedContent()
     {
-        const string raw = "# ![alt](src)\n\n[a\0b](url)\n\n| h |\n| - |\n| a\0b |\n";
+        const string raw = "# ![alt](src)\n\n[a\0b](url)\n\n| h |\n| - |\n| a\0b |\n\n# a\0b\n";
         var full = MarkdownParser.ParseWithSyntax(raw, "docs", "example", options: Docs, cancellationToken: Token);
         var syntax = MarkdownParser.Analyze(raw, MarkdownAnalysisParts.Syntax, "docs", "example", options: Docs, cancellationToken: Token);
         Assert.Same(syntax.Blocks, syntax.Root!.Children);
@@ -90,7 +93,7 @@ public sealed class V4Tests
             Assert.Equal("", root.Children[0].Content!.Text);
             var link = root.DescendantsAndSelf(Token).Single(node => node.Kind == MarkdownSyntaxKind.Link);
             var cell = root.Children[2].TableCells[1];
-            foreach (var projection in new[] { link.Content!, cell.Content })
+            foreach (var projection in new[] { link.Content!, cell.Content, root.Children[3].Content! })
             {
                 Assert.Equal("a\uFFFDb", projection.Text);
                 Assert.Equal(MarkdownMappingPrecision.CoveringTokens, projection.Map(new SourceSpan(1, 1)).Precision);

@@ -73,7 +73,7 @@ internal static class InlineParser
         IReadOnlyDictionary<string, Reference> references,
         CancellationToken cancellationToken, ParseContext? context)
     {
-        private readonly List<object> _stack = [new FrameList()];
+        private readonly List<object> _stack = new(2) { new List<MarkdownInline>() };
         private int _position;
         private int _textStart = -1;
         private SourceSpan? _targetSpan;
@@ -83,11 +83,6 @@ internal static class InlineParser
 
         private MarkdownTextProjection? Project(string value, int local, int length, bool atomic = false) =>
             context is null ? null : MarkdownSourceMapping.Local(value, map, local, length, atomic);
-
-        private sealed class FrameList
-        {
-            public List<MarkdownInline> Children = [];
-        }
 
         private SourceSpan Glob(SourceSpan local)
         {
@@ -106,28 +101,11 @@ internal static class InlineParser
             context?.Depth(depth);
             context?.Scan(8L * nodes.Count);
             for (var i = 0; i < nodes.Count; i++)
-                if (nodes[i].Children is IReadOnlyList<MarkdownInline> children)
+                if (nodes[i].NestedInlines is { } children)
                     CheckDepth(children, depth + 1);
         }
 
-        private List<MarkdownInline> Current
-        {
-            get
-            {
-                var top = _stack[^1];
-                if (top is FrameList list)
-                {
-                    return list.Children;
-                }
-
-                if (top is DelimiterFrame delimiter)
-                {
-                    return delimiter.Children;
-                }
-
-                return ((BracketFrame)top).Children;
-            }
-        }
+        private List<MarkdownInline> Current => ParentOf(_stack.Count);
 
         public List<MarkdownInline> Scan()
         {
@@ -237,8 +215,8 @@ internal static class InlineParser
                 }
             }
             UnwindTo(0);
-            CheckDepth(((FrameList)_stack[0]).Children, 0);
-            return ((FrameList)_stack[0]).Children;
+            CheckDepth((List<MarkdownInline>)_stack[0], 0);
+            return (List<MarkdownInline>)_stack[0];
         }
 
         private void ScanLineBreak()
@@ -1341,9 +1319,9 @@ internal static class InlineParser
         private List<MarkdownInline> ParentOf(int index)
         {
             var entry = _stack[index - 1];
-            if (entry is FrameList list)
+            if (entry is List<MarkdownInline> list)
             {
-                return list.Children;
+                return list;
             }
 
             if (entry is DelimiterFrame delimiter)

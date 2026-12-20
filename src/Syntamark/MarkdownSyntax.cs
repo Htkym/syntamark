@@ -58,20 +58,15 @@ public abstract record MarkdownSyntaxNode(SourceSpan Span)
 
     public IReadOnlyList<MarkdownSyntaxNode> Children => this switch
     {
-        MarkdownRoot root => root.Blocks,
+        MarkdownInline inline => inline.NestedInlines ?? Array.Empty<MarkdownInline>(),
         MarkdownParagraphNode paragraph => paragraph.Inlines,
         MarkdownHeadingNode heading => heading.Inlines,
-        MarkdownQuoteNode quote => quote.Children,
         MarkdownListNode list => list.Items,
         MarkdownItemNode item => item.Children,
-        MarkdownEmphasisNode emphasis => emphasis.Children,
-        MarkdownStrikeNode strike => strike.Children,
-        MarkdownLinkNode link => link.Label,
-        MarkdownAdmonitionNode admonition => admonition.Children,
-        MarkdownDirectiveNode directive => directive.Children,
-        MarkdownFootnoteDefinitionNode footnote => footnote.Children,
         MarkdownTableNode table => table.Cells,
         MarkdownTableCellSyntax cell => cell.Inlines,
+        MarkdownRoot root => root.Blocks,
+        MarkdownBlock block => block.NestedBlocks ?? Array.Empty<MarkdownBlock>(),
         _ => Array.Empty<MarkdownSyntaxNode>(),
     };
 
@@ -80,7 +75,7 @@ public abstract record MarkdownSyntaxNode(SourceSpan Span)
         MarkdownCodeNode code => code.Text,
         MarkdownHtmlBlockNode html => html.Text,
         MarkdownHtmlInlineNode html => html.Text,
-        MarkdownMathNode math => math.Content,
+        MarkdownMathNode math => math.Formula,
         MarkdownInline inline => MarkdownInlineFacts.LeafText(inline),
         _ => null,
     };
@@ -113,7 +108,7 @@ public abstract record MarkdownSyntaxNode(SourceSpan Span)
     };
     public SourceSpan? ContentRawSpan => this switch
     {
-        MarkdownHeadingNode heading => MarkdownSyntaxDetails.RawContent(heading.RawContent),
+        MarkdownHeadingNode heading => heading.LiteralSpan ?? MarkdownSyntaxDetails.RawContent(heading.RawContent),
         MarkdownCodeNode code => code.FenceSyntax?.Content,
         MarkdownLinkNode => MarkdownSyntaxDetails.LinkLabel(Source, Span, false, null),
         _ => null,

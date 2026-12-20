@@ -13,7 +13,7 @@ internal static class MarkdownInlineFacts
         MarkdownTextNode text => text.Text,
         MarkdownCodeSpanNode code => code.Code,
         MarkdownAutolinkNode link => link.Text,
-        MarkdownMathInlineNode math => math.Content,
+        MarkdownMathInlineNode math => math.Formula,
         MarkdownLineBreakNode => "\n",
         RawText => throw new InvalidOperationException("Unresolved raw text reached text projection."),
         _ => null,
@@ -36,7 +36,7 @@ internal static class MarkdownInlineFacts
                 var node = nodes[index];
                 if (node is MarkdownLinkNode { Image: true } && !includeImageLabels)
                     continue;
-                if (node.Children is IReadOnlyList<MarkdownInline> children)
+                if (node.NestedInlines is { } children)
                     Collect(children);
                 else if (node.Projection is { } projection)
                     pieces.Add(projection);
@@ -330,11 +330,8 @@ public static class MarkdownParser
                     var root = new MarkdownRoot(raw, Blocks);
                     if (includeSyntax)
                     {
-                        foreach (var node in root.DescendantsAndSelf(cancellationToken))
-                        {
-                            context.Emit();
-                            node.Source = raw;
-                        }
+                        BindSource(root);
+                        context.Emit(syntaxNodes);
                     }
                     SyntaxRoot = root;
                 }
@@ -355,6 +352,16 @@ public static class MarkdownParser
             }
             cancellationToken.ThrowIfCancellationRequested();
             return Finish();
+        }
+
+        private int syntaxNodes;
+
+        private void BindSource(MarkdownSyntaxNode node)
+        {
+            if (!includeSyntax)
+                return;
+            node.Source = raw;
+            syntaxNodes++;
         }
 
         private void Partial(string reason)
@@ -387,23 +394,17 @@ public static class MarkdownParser
         {
             if (node is null)
                 return;
-            var pending = new Stack<YamlNode>();
-            pending.Push(node);
-            while (pending.Count != 0)
-            {
-                context.CancellationToken.ThrowIfCancellationRequested();
-                var current = pending.Pop();
-                context.Emit(current.Projection.SourceSegments.Count);
-                if (current.Projection.SourceSegments.Any(s => s.Kind == MarkdownSegmentKind.Unknown))
+            context.Emit(node.Projection.Count);
+            for (var i = 0; i < node.Projection.Count; i++)
+                if (node.Projection.Segment(i).Kind == MarkdownSegmentKind.Unknown)
                     unknownMapping = true;
-                foreach (var entry in current.Entries)
-                {
-                    pending.Push(entry.Key);
-                    pending.Push(entry.Value);
-                }
-                foreach (var child in current.Children)
-                    pending.Push(child);
+            for (var i = 0; i < node.Entries.Count; i++)
+            {
+                CheckYaml(node.Entries[i].Key);
+                CheckYaml(node.Entries[i].Value);
             }
+            for (var i = 0; i < node.Children.Count; i++)
+                CheckYaml(node.Children[i]);
         }
 
         private void ProjectBlocks(IReadOnlyList<MarkdownBlock> nodes)
@@ -412,13 +413,18 @@ public static class MarkdownParser
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var node = nodes[i];
+                BindSource(node);
                 Project(node);
                 if (node is MarkdownListNode list)
                 {
                     for (var item = 0; item < list.Items.Count; item++)
-                        ProjectBlocks(list.Items[item].Children);
+                    {
+                        var child = list.Items[item];
+                        BindSource(child);
+                        ProjectBlocks(child.Children);
+                    }
                 }
-                else if (node.Children is IReadOnlyList<MarkdownBlock> children)
+                else if (node.NestedBlocks is { } children)
                     ProjectBlocks(children);
             }
         }
@@ -438,7 +444,7 @@ public static class MarkdownParser
             }
             if (block is MarkdownDirectiveNode or MarkdownAdmonitionNode && options.Has(MarkdownFeatures.Directives))
             {
-                var name = block is MarkdownDirectiveNode directive ? directive.Name : ((MarkdownAdmonitionNode)block).Kind;
+                var name = block is MarkdownDirectiveNode directive ? directive.Name : ((MarkdownAdmonitionNode)block).Name;
                 if (MarkdownDirectiveSyntax.Parse(raw, block.Span, name, context) is { } details)
                 {
                     details.SectionLocalKey = sectionKey;
@@ -464,9 +470,10 @@ public static class MarkdownParser
                         if (Wants(MarkdownAnalysisParts.Headings))
                         {
                             var text = PublishText(heading.Projected ?? MarkdownInlineFacts.Text(heading.Inlines, cancellationToken, includeImageLabels: false));
-                            context.Scan((long)text.Text!.Length * 8);
-                            var anchor = (anchorIds ??= new AnchorIds(context)).Next(MarkdownSlug.Slugify(text.Text!));
-                            SourceSpan? textSpan = null;
+                            var title = text.Text!;
+                            context.Scan((long)title.Length * 8);
+                            var anchor = (anchorIds ??= new AnchorIds(context)).Next(MarkdownSlug.Slugify(title));
+                            var textSpan = heading.LiteralSpan;
                             if (heading.RawContent is not null)
                             {
                                 var content = heading.RawContent;
@@ -488,20 +495,20 @@ public static class MarkdownParser
                                 "heading-" + boundaries.Count.ToString(CultureInfo.InvariantCulture)));
                         }
                         if (WantsInlineTargets)
-                            AddInlineLinks(heading.Inlines);
+                            ProjectInlines(heading.Inlines);
                         break;
                     }
                 case MarkdownParagraphNode paragraph:
                     {
                         if (Wants(MarkdownAnalysisParts.TextRegions))
                         {
-                            var text = PublishText(MarkdownInlineFacts.Text(paragraph.Inlines, cancellationToken));
+                            var text = PublishText(paragraph.Projected ?? MarkdownInlineFacts.Text(paragraph.Inlines, cancellationToken));
                             context.Emit();
                             paragraph.Projected = text;
                             regions.Add(new MarkdownTextRegion("paragraph", paragraph.Span, text) { SectionLocalKey = sectionKey });
                         }
                         if (WantsInlineTargets)
-                            AddInlineLinks(paragraph.Inlines);
+                            ProjectInlines(paragraph.Inlines);
                         break;
                     }
                 case MarkdownCodeNode code when code.Fenced && code.FenceSyntax is not null:
@@ -531,7 +538,7 @@ public static class MarkdownParser
                     {
                         if (Wants(MarkdownAnalysisParts.TextRegions))
                         {
-                            var text = PublishText(MarkdownSourceMapping.Unknown(math.Content));
+                            var text = PublishText(MarkdownSourceMapping.Unknown(math.Formula));
                             context.Emit();
                             regions.Add(new MarkdownTextRegion("blockMath", math.Span, text) { SectionLocalKey = sectionKey });
                         }
@@ -556,10 +563,15 @@ public static class MarkdownParser
                                 }
                                 else
                                     text = text.Verify(raw);
-                                cells?.Add(new MarkdownTableCellSyntax(row, column, table.CellSpans[row][column], text, cell));
+                                if (cells is not null)
+                                {
+                                    var node = new MarkdownTableCellSyntax(row, column, table.CellSpans[row][column], text, cell);
+                                    BindSource(node);
+                                    cells.Add(node);
+                                }
                             }
                             if (WantsInlineTargets)
-                                AddInlineLinks(cell);
+                                ProjectInlines(cell);
                         }
                     }
                     if (cells is not null)
@@ -578,14 +590,17 @@ public static class MarkdownParser
             reasons.Add(kind);
         }
 
-        private void AddInlineLinks(IReadOnlyList<MarkdownInline> nodes)
+        private void ProjectInlines(IReadOnlyList<MarkdownInline> nodes)
         {
             for (var index = 0; index < nodes.Count; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var node = nodes[index];
-                if (node.Children is IReadOnlyList<MarkdownInline> children)
-                    AddInlineLinks(children);
+                BindSource(node);
+                if (node is MarkdownTextNode { UnresolvedReference: null } or MarkdownLineBreakNode)
+                    continue;
+                if (node.NestedInlines is { } children)
+                    ProjectInlines(children);
                 if (node is MarkdownCodeSpanNode code && Wants(MarkdownAnalysisParts.CodeSpans))
                 {
                     var start = code.Span.Start;

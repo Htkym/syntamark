@@ -193,6 +193,7 @@ internal sealed class ParseContext(MarkdownParseOptions options, CancellationTok
     internal MarkdownFootnoteState Footnotes => field ??= new();
     internal MarkdownAnalysisParts Parts { get; init; } = MarkdownAnalysisParts.All;
     internal bool Wants(MarkdownAnalysisParts parts) => (Parts & parts) != 0;
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal void Scan(long units = 1)
     {
         CancellationToken.ThrowIfCancellationRequested();

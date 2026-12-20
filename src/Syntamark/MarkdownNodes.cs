@@ -5,7 +5,17 @@ using System.Threading;
 namespace Syntamark;
 
 /// <summary>A block node.</summary>
-public abstract record MarkdownBlock(SourceSpan Span) : MarkdownSyntaxNode(Span);
+public abstract record MarkdownBlock(SourceSpan Span) : MarkdownSyntaxNode(Span)
+{
+    internal IReadOnlyList<MarkdownBlock>? NestedBlocks => this switch
+    {
+        MarkdownQuoteNode quote => quote.Children,
+        MarkdownAdmonitionNode admonition => admonition.Children,
+        MarkdownDirectiveNode directive => directive.Children,
+        MarkdownFootnoteDefinitionNode note => note.Children,
+        _ => null,
+    };
+}
 
 /// <summary>A paragraph with parsed inlines.</summary>
 public sealed record MarkdownParagraphNode(IReadOnlyList<MarkdownInline> Inlines, SourceSpan Span) : MarkdownBlock(Span)
@@ -19,6 +29,7 @@ public sealed record MarkdownParagraphNode(IReadOnlyList<MarkdownInline> Inlines
 public sealed record MarkdownHeadingNode(int Level, IReadOnlyList<MarkdownInline> Inlines, SourceSpan Span) : MarkdownBlock(Span)
 {
     public IReadOnlyList<MarkdownInline> Inlines { get; internal set; } = Inlines;
+    internal SourceSpan? LiteralSpan { get; set; }
     internal MarkdownTextProjection? Projected { get; set; }
     internal RawText? RawContent { get; set; }
 }
@@ -42,10 +53,9 @@ public sealed record MarkdownCodeMeta(string? Title, string? Highlight, bool Sho
 /// caution, important) from either <c>:::name</c> fences or <c>&gt; [!NAME]</c>
 /// alert quotes. Title defaults to the kind name (Docusaurus behavior).
 /// </summary>
-public sealed record MarkdownAdmonitionNode(string Kind, string Title, IReadOnlyList<MarkdownBlock> Children, SourceSpan Span) : MarkdownBlock(Span)
+public sealed record MarkdownAdmonitionNode(string Name, string Title, IReadOnlyList<MarkdownBlock> Children, SourceSpan Span) : MarkdownBlock(Span)
 {
     internal MarkdownDirectiveSyntax? Details { get; set; }
-    public new string Kind { get; init; } = Kind;
     public new string Title { get; init; } = Title;
     public new IReadOnlyList<MarkdownBlock> Children { get; init; } = Children;
 }
@@ -68,10 +78,7 @@ public sealed record MarkdownFootnoteDefinitionNode(string Label, string Normali
 }
 
 /// <summary>Block math content. Renders as a div (Markdig parity).</summary>
-public sealed record MarkdownMathNode(string Content, SourceSpan Span) : MarkdownBlock(Span)
-{
-    public new string Content { get; init; } = Content;
-}
+public sealed record MarkdownMathNode(string Formula, SourceSpan Span) : MarkdownBlock(Span);
 
 /// <summary>A blockquote.</summary>
 public sealed record MarkdownQuoteNode(IReadOnlyList<MarkdownBlock> Children, SourceSpan Span) : MarkdownBlock(Span)
@@ -116,6 +123,14 @@ public sealed record MarkdownHtmlBlockNode(string Text, SourceSpan Span) : Markd
 /// <summary>An inline node.</summary>
 public abstract record MarkdownInline(SourceSpan Span) : MarkdownSyntaxNode(Span)
 {
+    internal IReadOnlyList<MarkdownInline>? NestedInlines => this switch
+    {
+        MarkdownEmphasisNode emphasis => emphasis.Children,
+        MarkdownStrikeNode strike => strike.Children,
+        MarkdownLinkNode link => link.Label,
+        _ => null,
+    };
+
     internal MarkdownTextProjection? Projection { get; init; }
     internal MarkdownLink? UnresolvedReference { get; init; }
     /// <summary>Visits inline nodes without using the call stack for document nesting.</summary>
@@ -138,13 +153,7 @@ public abstract record MarkdownInline(SourceSpan Span) : MarkdownSyntaxNode(Span
             var node = frame.Nodes[frame.Index];
             pending.Push((frame.Nodes, frame.Index + 1, frame.Parent));
             yield return (node, false);
-            var children = node switch
-            {
-                MarkdownEmphasisNode emphasis => emphasis.Children,
-                MarkdownStrikeNode strike => strike.Children,
-                MarkdownLinkNode link when includeImageLabels || !link.Image => link.Label,
-                _ => null,
-            };
+            var children = !includeImageLabels && node is MarkdownLinkNode { Image: true } ? null : node.NestedInlines;
             if (children is not null)
                 pending.Push((children, 0, node));
         }
@@ -246,10 +255,7 @@ public sealed record MarkdownAutolinkNode(string Href, string Text, SourceSpan S
 }
 
 /// <summary>Inline math content. Renders as a span (Markdig parity).</summary>
-public sealed record MarkdownMathInlineNode(string Content, SourceSpan Span) : MarkdownInline(Span)
-{
-    public new string Content { get; init; } = Content;
-}
+public sealed record MarkdownMathInlineNode(string Formula, SourceSpan Span) : MarkdownInline(Span);
 
 /// <summary>A line break.</summary>
 public sealed record MarkdownLineBreakNode(bool Hard, SourceSpan Span) : MarkdownInline(Span);

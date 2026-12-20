@@ -21,13 +21,17 @@ internal static partial class BlockParser
         internal string? IndentText { get; init; }
     }
 
-    private sealed class LineBuffer : IDisposable
+    private sealed class LineBuffer(int capacity = 0) : IDisposable
     {
-        private Line[] buffer = Array.Empty<Line>();
+#if NETSTANDARD2_0
+        private Line[] buffer = capacity == 0 ? Array.Empty<Line>() : new Line[capacity];
+#else
+        private Line[] buffer = capacity == 0 ? Array.Empty<Line>() : System.Buffers.ArrayPool<Line>.Shared.Rent(capacity);
+#endif
         internal int Count { get; private set; }
         internal Line this[int index] => (uint)index < Count ? buffer[index] : throw new ArgumentOutOfRangeException(nameof(index));
 
-        internal void Add(Line line)
+        internal void Add(in Line line)
         {
             if (Count == buffer.Length)
             {
@@ -41,6 +45,12 @@ internal static partial class BlockParser
 #endif
             }
             buffer[Count++] = line;
+        }
+
+        internal void Clear()
+        {
+            Array.Clear(buffer, 0, Count);
+            Count = 0;
         }
 
         internal void RemoveLast() => buffer[--Count] = default;
@@ -68,7 +78,6 @@ internal static partial class BlockParser
 
     private static void SplitLines(TextSlice text, ParseContext context, int start, LineBuffer lines)
     {
-        context.Scan(8L * (text.Length - start));
         while (start < text.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -101,8 +110,13 @@ internal static partial class BlockParser
     internal static IReadOnlyList<MarkdownBlock> ParseFactsBlocks(
         TextSlice body, ParseContext context, int start)
     {
-        context.Scan(body.Length);
-        using var lines = new LineBuffer();
+        context.Scan(body.Length + 8L * (body.Length - start));
+        var capacity = 0;
+#if !NETSTANDARD2_0
+        if (body.IsContiguous)
+            capacity = Math.Min(4096, body.Span.Slice(start).Count('\n') + 1);
+#endif
+        using var lines = new LineBuffer(capacity);
         SplitLines(body, context, start, lines);
         var parser = new Parser(lines, context.CancellationToken, context: context);
         var raw = parser.ParseRange(0, parser.Lines.Count, 0);
@@ -133,12 +147,7 @@ internal static partial class BlockParser
                         paragraph.RawContent = null;
                     break;
                 case MarkdownHeadingNode heading when heading.RawContent is { } source:
-                    if (context.Wants(MarkdownAnalysisParts.Headings)
-                        && !context.Wants(MarkdownAnalysisParts.Syntax | MarkdownAnalysisParts.TextRegions | MarkdownAnalysisParts.UnsupportedSyntax)
-                        && source.Value.Length > 0 && !InlineParser.HasMarkup(source.Value))
-                        heading.Projected = new MarkdownTextProjection(source.Text, new SourceSpan(source.Map.Global(0), source.Value.Length), MarkdownSegmentKind.Linear);
-                    else
-                        heading.Inlines = ResolveRaw(source, references, context, true);
+                    heading.Inlines = ResolveRaw(source, references, context, true);
                     break;
                 case MarkdownTableNode table:
                     ResolveTable(table, references, context);
@@ -147,7 +156,7 @@ internal static partial class BlockParser
                     for (var item = 0; item < list.Items.Count; item++)
                         ResolveInlines(list.Items[item].Children, references, context);
                     break;
-                case { Children: IReadOnlyList<MarkdownBlock> children }:
+                case { NestedBlocks: { } children }:
                     ResolveInlines(children, references, context);
                     break;
             }
@@ -180,7 +189,7 @@ internal static partial class BlockParser
             if (!links && !context.Wants(MarkdownAnalysisParts.CodeSpans))
                 return Array.Empty<MarkdownInline>();
             context.Scan(raw.Value.Length);
-            if (links ? !HasInlineTrigger(raw.Value) : raw.Value.IndexOf('`') < 0)
+            if (!NeedsInline(raw.Value, context))
                 return Array.Empty<MarkdownInline>();
         }
         if (raw.Value.Length == 0)
@@ -190,22 +199,27 @@ internal static partial class BlockParser
             context.Scan(8L * raw.Value.Length);
             var span = new SourceSpan(raw.Map.Global(0), raw.Map.GlobalEnd(raw.Value.Length) - raw.Map.Global(0));
             var projection = MarkdownSourceMapping.Local(raw.Value, raw.Map, 0, raw.Value.Length);
-            return Freeze.Owned<MarkdownInline>([new MarkdownTextNode(projection, span)]);
+            return [new MarkdownTextNode(projection, span)];
         }
         return InlineParser.Parse(raw.Value, raw.Map, references, context.CancellationToken, context).AsReadOnly();
     }
 
-    private const string LinkMarkers = "`[!<hw";
-#if !NETSTANDARD2_0
-    private static readonly System.Buffers.SearchValues<char> Triggers = System.Buffers.SearchValues.Create(LinkMarkers);
-#endif
-    private static bool HasInlineTrigger(TextSlice text)
+    private static bool NeedsInline(TextSlice text, ParseContext context)
     {
+        if (context.Wants(MarkdownAnalysisParts.CodeSpans) && text.Contains('`'))
+            return true;
+        if (!context.Wants(MarkdownAnalysisParts.Links))
+            return false;
 #if !NETSTANDARD2_0
         if (text.IsContiguous)
-            return text.Span.ContainsAny(Triggers);
+        {
+            var span = text.Span;
+            return span.IndexOfAny('[', '<') >= 0 || context.Options.Has(MarkdownFeatures.Autolinks)
+                && (span.Contains("http".AsSpan(), StringComparison.Ordinal) || span.Contains("www.".AsSpan(), StringComparison.Ordinal));
+        }
 #endif
-        return text.IndexOfAny(LinkMarkers) >= 0;
+        return text.IndexOfAny("[<") >= 0 || context.Options.Has(MarkdownFeatures.Autolinks)
+            && (text.IndexOf("http", 0, StringComparison.Ordinal) >= 0 || text.IndexOf("www.", 0, StringComparison.Ordinal) >= 0);
     }
 
     internal static string NormalizeLabel(string label, ParseContext? context = null) =>
@@ -239,64 +253,67 @@ internal static partial class BlockParser
                 }
 
                 var first = line.Text[0];
-                if (line.Lazy || !CanStartBlock(first))
+                var indented = first is ' ' or '\t';
+                if (indented)
+                    first = line.Text[CountIndent(line.Text, 0, context).Chars];
+                if (line.Lazy || !indented && !CanStartBlock(first))
                 {
                     ParseParagraph(blocks, index, to, out index);
                 }
-                else if (TryParseFenced(index, to, out var fenced, out var next))
+                else if (first is '`' or '~' && TryParseFenced(index, to, out var fenced, out var next))
                 {
                     if (fenced is not null)
                         blocks.Add(fenced);
                     index = next;
                 }
-                else if (context?.Options.Has(MarkdownFeatures.Directives) == true && TryParseDirective(index, to, depth, out var directive, out next))
+                else if (first == ':' && context?.Options.Has(MarkdownFeatures.Directives) == true && TryParseDirective(index, to, depth, out var directive, out next))
                 {
                     blocks.Add(directive!);
                     index = next;
                 }
-                else if (context?.Options.Has(MarkdownFeatures.Math) == true && TryParseMath(index, to, out var math, out next))
+                else if (first == '$' && context?.Options.Has(MarkdownFeatures.Math) == true && TryParseMath(index, to, out var math, out next))
                 {
                     blocks.Add(math!);
                     index = next;
                 }
-                else if (TryParseAtx(line, out var heading))
+                else if (first == '#' && TryParseAtx(line, out var heading))
                 {
                     blocks.Add(heading!);
                     index++;
                 }
-                else if (TryParseThematic(line))
+                else if (first is '-' or '*' or '_' && TryParseThematic(line))
                 {
                     blocks.Add(new MarkdownBreakNode(SpanOf(line)));
                     index++;
                 }
-                else if (TryParseHtml(index, to, out var html, out next))
+                else if (first == '<' && TryParseHtml(index, to, out var html, out next))
                 {
                     blocks.Add(html!);
                     index = next;
                 }
-                else if (TryParseQuote(index, to, depth, out var quote, out next))
+                else if (first == '>' && TryParseQuote(index, to, depth, out var quote, out next))
                 {
                     if (quote is not null)
                         blocks.Add(quote);
                     index = next;
                 }
-                else if (TryParseList(index, to, depth, out var list, out next))
+                else if (first is '-' or '*' or '+' or >= '0' and <= '9' && TryParseList(index, to, depth, out var list, out next))
                 {
                     if (list is not null)
                         blocks.Add(list);
                     index = next;
                 }
-                else if (TryParseIndentedCode(index, to, out var code, out next))
+                else if (indented && TryParseIndentedCode(index, to, out var code, out next))
                 {
                     blocks.Add(code!);
                     index = next;
                 }
-                else if (TryParseFootnote(index, to, depth, out var footnote, out next))
+                else if (first == '[' && TryParseFootnote(index, to, depth, out var footnote, out next))
                 {
                     blocks.Add(footnote!);
                     index = next;
                 }
-                else if (TryParseReference(index, to, out next))
+                else if (first == '[' && TryParseReference(index, to, out next))
                 {
                     index = next;
                 }
@@ -328,7 +345,10 @@ internal static partial class BlockParser
                     context.Scan(8L * literal.Length);
                     var envelope = new SourceSpan(initial.Offset, literal.Length);
                     var projection = new MarkdownTextProjection(literal, envelope, MarkdownSegmentKind.Linear);
-                    blocks.Add(new MarkdownParagraphNode(Freeze.Owned<MarkdownInline>([new MarkdownTextNode(projection, envelope)]), span));
+                    blocks.Add(new MarkdownParagraphNode([new MarkdownTextNode(projection, envelope)], span)
+                    {
+                        Projected = projection,
+                    });
                     return;
                 }
                 if (context?.CaptureUnsupportedSyntax != true)
@@ -435,21 +455,61 @@ internal static partial class BlockParser
             }
             var start = acc[0].Offset;
             var end = acc[^1].Offset + acc[^1].Text.Length;
-            blocks.Add(new MarkdownParagraphNode([], new SourceSpan(start, end - start))
+            var span = new SourceSpan(start, end - start);
+            if (Resolve && !context!.CaptureUnsupportedSyntax && TryPlainLines(acc, span, out var paragraph))
+            {
+                blocks.Add(paragraph!);
+                return;
+            }
+            blocks.Add(new MarkdownParagraphNode([], span)
             {
                 RawContent = Resolve ? InlineContent(acc) : null,
             });
         }
 
+        private bool TryPlainLines(LineBuffer lines, SourceSpan span, out MarkdownParagraphNode? paragraph)
+        {
+            paragraph = null;
+            var linear = true;
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var line = lines[i];
+                if (line.Text.Length == 0 || line.Text[^1] is ' ' or '\t' || InlineParser.HasMarkup(line.Text))
+                    return false;
+                if (i == 0)
+                    continue;
+                var previous = lines[i - 1];
+                if (!previous.Text.Adjacent(line.Text, previous.Break.Length))
+                    return false;
+                linear &= previous.Break == "\n";
+            }
+            context!.Scan(8L * span.Length);
+            var children = new MarkdownInline[lines.Count * 2 - 1];
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var line = lines[i];
+                var range = new SourceSpan(line.Offset, line.Text.Length);
+                children[i * 2] = new MarkdownTextNode(new MarkdownTextProjection(line.Text, range, MarkdownSegmentKind.Linear), range);
+                if (i > 0)
+                {
+                    var width = lines[i - 1].Break.Length;
+                    var newline = new SourceSpan(line.Offset - width, width);
+                    children[i * 2 - 1] = new MarkdownLineBreakNode(false, newline)
+                    {
+                        Projection = new MarkdownTextProjection("\n", newline, width == 1 ? MarkdownSegmentKind.Linear : MarkdownSegmentKind.Atomic),
+                    };
+                }
+            }
+            paragraph = new MarkdownParagraphNode(Freeze.Owned(children), span);
+            if (linear)
+                paragraph.Projected = new MarkdownTextProjection(lines[0].Text.Through(lines[^1].Text), span, MarkdownSegmentKind.Linear);
+            return true;
+        }
+
         private bool NeedsAllInlines => context!.Wants(MarkdownAnalysisParts.Syntax | MarkdownAnalysisParts.TextRegions
             | MarkdownAnalysisParts.UnsupportedSyntax);
 
-        private bool NeedsInline(TextSlice text)
-        {
-            if (context!.Wants(MarkdownAnalysisParts.Links))
-                return HasInlineTrigger(text);
-            return context.Wants(MarkdownAnalysisParts.CodeSpans) && text.Contains('`');
-        }
+        private bool NeedsInline(TextSlice text) => BlockParser.NeedsInline(text, context!);
 
         private RawText InlineContent(LineBuffer acc)
         {
@@ -1007,11 +1067,23 @@ internal static partial class BlockParser
 
             var content = contentStart < text.Length ? text[contentStart..].Trim(' ', '\t') : string.Empty;
             content = StripClosingRun(content);
-            heading = new MarkdownHeadingNode(level, [], SpanOf(line))
+            heading = new MarkdownHeadingNode(level, [], SpanOf(line));
+            if (!Resolve || !NeedsAllInlines && !context!.Wants(MarkdownAnalysisParts.Headings) && !NeedsInline(content))
+                return true;
+            var offset = line.Offset + contentStart - line.Padding;
+            if (!context!.CaptureUnsupportedSyntax && content.Length > 0 && !InlineParser.HasMarkup(content))
             {
-                RawContent = Resolve && (NeedsAllInlines || context!.Wants(MarkdownAnalysisParts.Headings) || NeedsInline(content))
-                    ? new RawText(content, LineMap.Contiguous(line.Offset + contentStart - line.Padding, content.Length)) : null,
-            };
+                context.Scan(8L * content.Length);
+                var range = new SourceSpan(offset, content.Length);
+                var projection = new MarkdownTextProjection(content, range, MarkdownSegmentKind.Linear);
+                heading.LiteralSpan = range;
+                if (context.Wants(MarkdownAnalysisParts.Headings))
+                    heading.Projected = projection;
+                if (NeedsAllInlines)
+                    heading.Inlines = [new MarkdownTextNode(projection, range)];
+            }
+            else
+                heading.RawContent = new RawText(content, LineMap.Contiguous(offset, content.Length));
             return true;
         }
 
@@ -1267,26 +1339,24 @@ internal static partial class BlockParser
             {
                 return false;
             }
-            if (IsThematic(Lines[index].Text))
-                return false;
-
             var items = new List<MarkdownItemNode>(4);
             var ordered = first.Ordered;
             var startNumber = first.Number;
             var cursor = index;
             var loose = false;
+            using var itemLines = new LineBuffer();
             while (cursor < to)
             {
                 context?.Scan(8);
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!TryParseListStart(Lines[cursor], out var marker)
-                    || marker.Ordered != ordered
-                    || (marker.Delimiter != first.Delimiter || IsThematic(Lines[cursor].Text)))
+                var marker = first;
+                if (cursor != index && (!TryParseListStart(Lines[cursor], out marker)
+                    || marker.Ordered != ordered || marker.Delimiter != first.Delimiter || IsThematic(Lines[cursor].Text)))
                 {
                     break;
                 }
 
-                using var itemLines = new LineBuffer();
+                itemLines.Clear();
                 var markerLine = Lines[cursor];
                 var (taskState, afterMarker) = SplitTask(markerLine.Text, marker.ContentChars);
                 if (marker.Padding != 0)

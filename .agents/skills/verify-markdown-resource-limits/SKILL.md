@@ -1,76 +1,80 @@
 ---
 name: verify-markdown-resource-limits
-description: Check Portable Markdown resource stops and paragraph-budget replay after changes to input limits, scan or output charging, nesting, parser sessions, or the Safety harness.
+description: Verify Syntamark Markdown input, scan, output and depth stops, cancellation and source ranges after parser or test changes.
+metadata:
+  repository-root: .
 ---
 
 # Verify Markdown resource limits
 
-An oversized UTF-16 snapshot must return `Failed` with reason `input`, and an exhausted work budget must return `Partial` with a matching resource diagnostic and incomplete raw coverage, including when an edit reuses paragraphs. Missing a stop can exceed a caller's work budget and expose incomplete facts as complete.
+## When to run
 
-## Run the check
+Use this repository check for changes to parsing, selection, original coordinates, resource accounting, the SDK or the verification harness. The [contract](../../../docs/safety.md) covers one snapshot. There are no sessions or reused paragraph charges in v4.
 
-Install PowerShell 7 and the .NET 10 and .NET 11 SDKs side by side in the same .NET installation, as CI does. An offline build with an empty NuGet cache needs both frameworks' targeting packs and the apphost packs for the current OS and architecture. Running the checks also requires both .NET runtimes. From the repository root, confirm that `dotnet --version` selects the .NET 11 SDK allowed by `global.json`, then run:
+## Run the checks
+
+From the repository root, confirm that `dotnet --version` selects the .NET 11 SDK specified by `global.json`. Install .NET 10 and 11 SDKs and runtimes together. Use PowerShell 7 and the configured NuGet sources or a complete local package cache.
 
 ```powershell
 pwsh -NoProfile -File eng/Verify-Formal.ps1
 ```
 
-The script restores `Syntamark.Safety` in locked mode with a NuGet configuration that clears configured feeds. The SDK can still use its installed packs. The script then runs `--formal` on both `net10.0` and `net11.0` within a single five-minute deadline. The `verify` matrix in `component.yml` runs the same command on push and pull requests. Record local results and CI status for the actual candidate.
+The script restores the locked Safety project and runs its xUnit v3 tests through Microsoft.Testing.Platform on both runtimes. It enforces a shared five-minute deadline. The Linux `verify` job in `component.yml` runs the same command. A checkout needs no application, browser, credentials or test service.
 
-## Check coverage against the code
+Run `dotnet test --project tests/Syntamark.Conformance -c Release` when coordinates or container positions change. Run `dotnet test -c Release` for the five suites after a contract change. The full run includes the additional generated properties below. Use the host's .NET verification wrapper when required.
 
-| File under `src/Syntamark/Portable` | Functions and contract |
+## Coverage
+
+| Implementation under `src/Syntamark` | Check |
 | --- | --- |
-| `MarkdownOptions.cs` | `MdOptions` validates positive limits. `MdParseContext.Scan`, `Emit` and `Depth` enforce work limits. |
-| `MarkdownParser.cs` | `MdParser.ParseCore` rejects oversized input. `FactsBuilder.Failed` and `FactsBuilder.Parse` publish the applicable status, diagnostic and coverage. `Parse` and `ParseWithSyntax` run without session reuse. `AnalyzeWithBlocks` is the fresh selected-analysis entry point. |
-| `MarkdownSession.cs` | `MdParseSession.Create`, `CreateForAnalysis`, `ApplyEdits`, `Isolated` and `Parse` select reusable paragraphs and fall back when work stops. `MdAnalysisSession.ApplyEdits` uses that same path. `MdParagraphFragment.Rebase` retains charges as positions shift. `MdParagraphReuse.CaptureRaw`, `CaptureResolved`, `TryParse` and `TryResolve` record and replay the charges. |
-| `LithoBlockParser.cs` | `LithoBlockParser.ParseFactsBlocks`, `Parser.ParseRange` and `ResolveInlines` charge or reuse blocks and resolved inline payloads. |
-| `LithoInlineParser.cs` | `LithoInlineParser.Parse` and `Scanner.Scan` exercise the scan budget and cancellation at a reference lookup. |
-| `MarkdownAnalysis.cs` | `MdAnalysisResult.PublishSelected` exposes the selected facts that the harness compares. |
+| `MarkdownOptions.cs` and `MarkdownParser.cs` | Positive limits, maximum depth 200, input size, resource diagnostics, availability and coverage |
+| `BlockParser*.cs`, `InlineParser.cs` and `MarkdownFootnotes.cs` | Depth and scan charges, cancellation, container bounds and original UTF-16 positions |
+| `MarkdownFrontMatterScan.cs`, `MarkdownFrontMatter.cs` and `MarkdownYaml.cs` | Prefix recognition, shared work budget and original YAML offsets |
+| `MarkdownFacts.cs`, `MarkdownSourceMapping.cs` and `TextCoordinateIndex.cs` | Decoded spans, exact fragments and UTF-16, scalar, UTF-8 and line coordinates |
+| `tests/SourceAssertions.cs` relative to the repository root | Public fact ranges, decoded segment coverage and linear text equality |
 
-The [resource contract](../../../docs/safety.md) describes the expected behavior. `tests/Syntamark.Safety/Program.cs` checks limit validation, boundary inputs, resource diagnostics, retained headings and cancellation. `ResourceLimitChecks.RunSessions` exercises the compiled Portable source and compares each edited session to a fresh parse of the same text with the same options. It requires actual reuse of both unchanged paragraphs and rebasing of the suffix in the generous control. It also requires each tested budget to stop at least one edit of a complete session in every profile and mode. It finds each canonical threshold by observing fresh parses as the limit changes.
+`ResourceLimitTests` exercises both profiles. The threshold search varies depth, output and scan limits independently for `AllFacts`, `All` and `Headings | Links`. It assumes monotone completion on those fixed inputs. It tests the first completing value and both neighbors. Separate cases cover UTF-16 length, cancellation before and during a read, and nine adversarial fixtures. Check the [guide](../../../docs/formal-verification.md) for bounds and exclusions.
 
-The bounded corpus uses `lithosharp-markdown/1`, `commonmark/0.31.2` and `syntamark-docs/2`. The existing Safety generator resets xorshift32 seed `0x534d3038` per profile and generates 32 strings of 128 UTF-16 code units from its fixed alphabet. Its longest fixed scan fixture is 4,102 code units. The session check enumerates 12 single-edit cases per profile and mode from LF, CRLF or CR, an ASCII or emoji-containing prefix, and a shrink or growth of the middle paragraph. It uses full syntax and selected text regions, with an input cap of 64 UTF-16 code units, 4,096 scan units, 512 output items and the default depth of 200. It tests the observed completion threshold and each adjacent limit, plus input rejection when the edit grows beyond the original UTF-16 length. The direct-source result covers these fixtures and limits. Other edit sequences, output selections, parser surfaces and arbitrary inputs need their own evidence.
+## Generated inputs
 
-The threshold search assumes completion is monotone when one work limit rises and all other options stay fixed. Sessions start with well-formed UTF-16, use unchanged options across the edit and replace text within one line. The existing cancellation check exercises a separate reference-lookup fixture.
+The two test projects pin CsCheck 5.0.2. The [sync record](../../../eng/formal/sync.json) identifies the verified source and tests. No fixed seed belongs in source.
 
-## Sync revision and squash recovery
+| Project under `tests` | Property | Samples per runtime |
+| --- | --- | --- |
+| `Syntamark.Safety` | `ResourceLimitTests.GeneratedMarkdownPreservesSourceRanges` | 32 strings of 128 units per profile. Check original bounds and linear segments. |
+| `Syntamark.Conformance` | `CoordinateTests.UnicodeBoundariesRoundTrip` | 10,000 inputs of 0–24 fragments. Compare both normalization modes with rune counts, UTF-8 counts and line splits. |
+| `Syntamark.Conformance` | `ContainerTests.NestedRangesStayInsideTheirContainers` | 10,000 inputs of 1–22 fragments. Check nested ranges against the parent and input length. |
 
-The initial verification used Portable source at `f2627e4a6c3ff3f03086d1e840c612ae98be1b3e`, which predates the checker. The [sync record](../../../eng/formal/sync.json) pins the complete Portable and Safety project trees, the contract, build inputs, verification script, CI workflow and this skill. The Safety tree includes files compiled by the SDK's default rules, so a new source file changes its tree ID.
+## Failures and cleanup
 
-From a checkout with an up-to-date `origin/main` and its mainline history, run the following to find the sync point. Prefer the recorded revision when it is on that history and all pinned objects match. Otherwise search the same history for the newest exact match, including a squash merge with a different commit ID.
+A timeout, a failed restore or zero selected tests leaves the check blocked. Record the SDK, runtime, tested commit, changed files, selector, counts and exit status. Record hosted CI separately.
+
+For a generated counterexample, set `CsCheck_Seed` from the failure in a temporary shell. Replay the named method with `-- --filter-method Class.Method` once, then remove the variable. Trace the minimized input to the public contract. Keep a real regression case. Never weaken an assertion to match the implementation.
+
+When changing the checker, first run the unchanged harness. In a disposable copy, replace the configured depth check in `ParseContext.Depth` with a fixed 200. Expect the six depth cases on each runtime to fail. Restore the original bytes, rebuild, and require a clean check. Recheck edited generated properties with discriminating controls. Stop only owned processes and remove only owned scratch data after retaining the evidence.
+
+During code verification, invoke `no-comments` by name. Run `Get-AddedComments.ps1 -Base <review-base>` and request independent review of changed source, generated files, scripts and workflows. If that skill is unavailable, inspect the diff and new files independently. Record protected exceptions separately from property results.
+
+## Keep the record current
+
+Before editing the harness, inspect all pinned paths and their callers, including renamed files. Record each check as `in sync`, `updated`, `bug` or `blocked`. Preserve prior evidence for blocked checks. A feature-branch result establishes local verification only.
+
+To find the original revision or its squash equivalent, compare every Git object. Use the candidate revision directly for a local check. After integration, resolve the matching commit on the first-parent history of `origin/main`.
 
 ```powershell
 $record = Get-Content -Raw eng/formal/sync.json | ConvertFrom-Json -AsHashtable
-function Test-SyncBytes([string] $Revision) {
-    $PSNativeCommandUseErrorActionPreference = $false
+function Test-SyntamarkRevision([string] $Revision) {
     foreach ($entry in $record.objects.GetEnumerator()) {
         $object = git rev-parse --verify --quiet "${Revision}:$($entry.Key)"
         if ($LASTEXITCODE -ne 0 -or $object -cne $entry.Value) { return $false }
     }
     return $true
 }
-
-$mainline = @(git rev-list --first-parent refs/remotes/origin/main)
-if ($LASTEXITCODE -ne 0 -or !$mainline.Count) { throw 'blocked: origin/main history is unavailable' }
-if ($mainline -ccontains $record.sourceRevision -and (Test-SyncBytes $record.sourceRevision)) {
-    $sync = $record.sourceRevision
-} else {
-    $sync = $mainline | Where-Object { Test-SyncBytes $_ } | Select-Object -First 1
-}
-if (!$sync) { throw 'blocked: no main revision has all recorded Git objects' }
-$sync
+Test-SyntamarkRevision $record.sourceRevision
+$sync = git rev-list --first-parent refs/remotes/origin/main |
+    Where-Object { Test-SyntamarkRevision $_ } | Select-Object -First 1
 ```
 
-Use the returned commit as the baseline and inspect changes from it to the candidate across every pinned path. A missing exact match is `blocked`. Preserve the record until the missing evidence is recovered. To advance it, capture the verified objects with `git rev-parse "${revision}:$path"`. After integration, run the lookup above and record the matching mainline commit as `sourceRevision`. Keep both directory entries when updating the inventory. The sync record itself is outside the pinned paths.
+If the history is unavailable or no object set matches, mainline confirmation remains blocked. Capture each verified object with `git rev-parse "${revision}:$path"`. Keep directory pins for the parser and test projects. Exclude the sync record itself. After a squash, update the revision to the matching mainline commit. Require matching main CI before publishing.
 
-## Changes, failures and releases
-
-- Run the check on the current candidate before editing the harness. Inspect the log and diff since the sync revision for every covered path. Trace moved functions and additional callers that charge the same budgets. Update the harness for implementation drift and cite the approved change if the contract itself changes.
-- If a property fails, reproduce it from the reported profile, limits, source and edit. Compare the session with a fresh parse and check the diagnostic and coverage against `docs/safety.md`. Fix a fixture or oracle error in the verification. Preserve a real counterexample and refer it to the initiating agent for the product and CI decision. Keep product fixes in a separate PR.
-- For a changed checker, first run clean in a scratch copy. Save the exact bytes of `src/Syntamark/Portable/MarkdownSession.cs` and then change `context.Scan(fragment.ParseScan);` in `MdParagraphReuse.TryParse` to `context.Scan(0);`. Run the same command and check for a `session-resource-limits` failure with canonical `Partial` and session `Complete`. Restore the saved bytes even on failure, verify the checksum and rerun the clean control. Keep the three results in order. The [SM-07 record](../../../eng/formal/sm07-mutation.json) holds the initial experiment.
-- During verification of a code change, invoke `no-comments` by name. Have an independent reviewer inspect added comments in the scoped implementation, harness, scripts, workflow and delivered generated code. With the installed skill, run `Get-AddedComments.ps1 -Base $reviewBase` from the worktree and inspect candidates and unsupported formats against the diff. Without it, independently inspect the scoped tracked and new files against the review base. Record the candidate, scope, reason for each protected exception, and `PASS`, `BLOCKED` or open findings separately from the property result. A run-only check needs no comment review.
-- Invoke `/maintain-formal-verification-skill` after a merged change to covered code that skipped verification, after SDK or TFM upgrades, and before formally issuing a pair through `component.yml`. If the personal skill is unavailable, use the steps above. Record `in sync`, `updated`, `bug` or `blocked` for each check. Advance the sync revision only with evidence that the check describes the code at that revision.
-- Before issuing the official pair, require `in sync` or `updated` if covered files changed since the sync point. Stop issuance for a `bug` and ask the user through the initiating agent whether to fix it and whether to wait or change CI handling. Merge verification updates to `main` before issuance. Subsequent Herdr handoffs must include the command in the check for every unit that edits covered files.
-
-Read the [English guide](../../../docs/formal-verification.md) or the [Japanese guide](../../../docs/formal-verification.ja.md) for the same workflow.
+[English guide](../../../docs/formal-verification.md) · [日本語](../../../docs/formal-verification.ja.md)

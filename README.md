@@ -1,24 +1,24 @@
 # Syntamark 4 · C# Markdown parser for .NET
 
-[English](https://github.com/Htkym/syntamark/blob/main/README.en.md) · 日本語 · [NuGet](https://www.nuget.org/packages/Syntamark) · [API index for AI assistants](https://github.com/Htkym/syntamark/blob/main/llms.txt)
+English · [日本語](https://github.com/Htkym/syntamark/blob/main/README.ja.md) · [NuGet](https://www.nuget.org/packages/Syntamark) · [API index for AI assistants](https://github.com/Htkym/syntamark/blob/main/llms.txt)
 
 **Syntamark** is a dependency-free C# Markdown parser for .NET. Extract headings, links, inline code and YAML front matter, or traverse a CommonMark AST. UTF-16 source maps trace decoded text back to the original Markdown.
 
-Syntamark は Markdown の構造と原文の位置を一緒に取得できる .NET ライブラリです。たとえば、校正ツールが見出しの `&` を指摘したとき、原文で直すべき `&amp;` の 5 文字を特定できます。文書検索の索引、リンク検査、エディターや Roslyn アナライザーの診断に使えます。
+Use Syntamark to build a documentation index, check links or report diagnostics in a Roslyn analyzer or editor. For example, a proofreader can flag one decoded `&` and highlight all five characters of `&amp;` in the original heading.
 
-## Syntamark 4.0.0 を導入する
+## Install Syntamark 4.0.0
 
-NuGet パッケージと名前空間はどちらも `Syntamark` です。アプリと Roslyn 用に `netstandard2.0`、`net10.0`、`net11.0` の DLL を同梱しています。YAML の解析を含め、外部パッケージへの依存はありません。
+The NuGet package and namespace are both `Syntamark`. One package includes `netstandard2.0`, `net10.0` and `net11.0` assemblies. The native YAML parser ships in each assembly.
 
 ```shell
 dotnet add package Syntamark --version 4.0.0
 ```
 
-公開前に試す場合は、リポジトリのルートで `dotnet pack src/Syntamark -c Release -o .local/feed` を実行し、利用側の NuGet ソースに出力先の絶対パスを追加してください。
+To try an unpublished build, run `dotnet pack src/Syntamark -c Release -o .local/feed` from the repository root. Add the absolute output directory as a NuGet source in the consuming project.
 
-## C# で見出し、リンク先、インラインコードを取得する
+## Extract headings, link targets and inline code in C#
 
-次の例をコンソールアプリの `Program.cs` に貼り付けてください。`"site"` は文書群の ID、`"guide.md"` は文書の ID です。パーサーには原文そのものを渡します。
+Paste this example into the console application's `Program.cs`. The caller supplies the source text, a scope ID (`"site"`) and a document ID (`"guide.md"`).
 
 ```csharp
 using System;
@@ -45,11 +45,11 @@ guide Panel.Start section-0
 Panel.Start
 ```
 
-見出しの重複には `-1`、`-2` などの連番が付きます。`SectionLocalKey` はこの解析結果の中で使うキーです。別ファイルへのリンクは呼び出し側で解決します。
+Repeated headings get unique slugs such as `guide-1` and `guide-2`. Use `SectionLocalKey` within this parse result. The caller resolves links to other files.
 
-## 復号した文字を原文の UTF-16 範囲に戻す
+## Map decoded text to original UTF-16 source spans
 
-見出しの表示文字列は `A & B` です。先頭を 0 として 2 番目の位置にある `&` を選びます。
+The decoded heading is `A & B`. Select the ampersand at zero-based offset 2.
 
 ```csharp
 using System;
@@ -69,11 +69,11 @@ Console.WriteLine(raw.Substring(range.Start, range.Length));
 &amp;
 ```
 
-`SourceSpan` は元の文字列の開始位置と長さを UTF-16 コード単位で表します。`CoveringTokens` は原文のトークン全体を指します。編集する前に、対応する範囲が複数ないか、原文のバージョンが変わっていないか確認してください。
+Each original `SourceSpan` gives a start and length in UTF-16 code units. `CoveringTokens` means the range includes the entire source token. Check all fragments, mapping precision and the current document version before editing.
 
-## CommonMark と文書向けの拡張を選ぶ
+## Choose CommonMark or documentation extensions
 
-`Parse`、`Analyze`、`ParseWithSyntax` の既定は CommonMark 0.31.2 です。既定の文法は仕様例 652 件で検証しています。YAML フロントマター、表、タスクリスト、取り消し線、自動リンク、GitHub アラート、脚注、ディレクティブ、数式を使うには、次の設定を渡します。
+`Parse`, `Analyze` and `ParseWithSyntax` default to CommonMark 0.31.2, tested against all 652 specification examples. Enable YAML front matter, tables, task lists, strikethrough, autolinks, GitHub alerts, footnotes, directives and math with the documentation preset.
 
 ```csharp
 using System;
@@ -85,24 +85,24 @@ var result = MarkdownParser.Analyze("---\ntitle: Guide\n---\n# Intro",
 Console.WriteLine(result.FrontMatter?.State);
 ```
 
-出力は `Parsed` です。フロントマターだけを要求すると、Markdown 本文の解析を省けます。`features:` を指定すると、その組み合わせだけが有効になります。解析が途中で止まった場合は `Status`、`Diagnostics`、`Coverage` を確認してください。
+This prints `Parsed`. A front-matter-only request skips the Markdown body. Passing `features:` replaces the preset mask. If parsing stops early, inspect `Status`, `Diagnostics` and `Coverage` before updating an index.
 
-## 用途から API を探す
+## Find an API by task
 
-| 目的 | C# API | 解説 |
+| Task | C# API | Guide |
 | --- | --- | --- |
-| 見出し、リンク、所属セクションを索引にする | `MarkdownParser.Parse` | [公開 API](https://github.com/Htkym/syntamark/blob/main/docs/public-features.ja.md) |
-| 必要な項目だけ抽出する | `MarkdownParser.Analyze` | [選択解析](https://github.com/Htkym/syntamark/blob/main/docs/selective-analysis.ja.md) |
-| 描画や変換のために AST をたどる | `MarkdownParser.ParseWithSyntax` | [構文木](https://github.com/Htkym/syntamark/blob/main/docs/syntax-design.md) |
-| GFM の一部や脚注を個別に選ぶ | `MarkdownFeatures` | [文法](https://github.com/Htkym/syntamark/blob/main/docs/profile-design.md) |
-| フロントマターの境界を調べる | `MarkdownParser.ScanFrontMatter` | [YAML](https://github.com/Htkym/syntamark/blob/main/docs/native-yaml.ja.md) |
-| YAML ファイルのバイト列を保存する | `YamlParser.ParseUtf8` | [単独の YAML](https://github.com/Htkym/syntamark/blob/main/docs/native-yaml.ja.md) |
-| コードを除いた文章を取得する | `MarkdownDocument.ExtractProseSegments` | [校正](https://github.com/Htkym/syntamark/blob/main/docs/prose-consumer.md) |
-| UTF-8、UTF-16、行と列を変換する | `TextCoordinateIndex` | [座標変換](https://github.com/Htkym/syntamark/blob/main/docs/prose-consumer.md) |
-| SourceText から診断を出す | `MarkdownParser.Analyze` | [Roslyn](https://github.com/Htkym/syntamark/blob/main/docs/roslyn-integration.ja.md) |
+| Index headings, links and sections | `MarkdownParser.Parse` | [Public API](https://github.com/Htkym/syntamark/blob/main/docs/public-features.md) |
+| Extract only selected facts | `MarkdownParser.Analyze` | [Selective analysis](https://github.com/Htkym/syntamark/blob/main/docs/selective-analysis.md) |
+| Walk the AST for rendering or transforms | `MarkdownParser.ParseWithSyntax` | [Syntax tree](https://github.com/Htkym/syntamark/blob/main/docs/syntax-design.en.md) |
+| Select individual GFM features or footnotes | `MarkdownFeatures` | [Profiles](https://github.com/Htkym/syntamark/blob/main/docs/profile-design.en.md) |
+| Find front matter boundaries | `MarkdownParser.ScanFrontMatter` | [YAML](https://github.com/Htkym/syntamark/blob/main/docs/native-yaml.md) |
+| Preserve the original YAML file bytes | `YamlParser.ParseUtf8` | [Standalone YAML](https://github.com/Htkym/syntamark/blob/main/docs/native-yaml.md) |
+| Extract visible prose and skip code | `MarkdownDocument.ExtractProseSegments` | [Proofreading](https://github.com/Htkym/syntamark/blob/main/docs/prose-consumer.en.md) |
+| Convert UTF-8, UTF-16 and line positions | `TextCoordinateIndex` | [Coordinates](https://github.com/Htkym/syntamark/blob/main/docs/prose-consumer.en.md) |
+| Diagnose Markdown in Roslyn AdditionalFiles | `MarkdownParser.Analyze` | [Roslyn](https://github.com/Htkym/syntamark/blob/main/docs/roslyn-integration.md) |
 
-## 移行と検証
+## Upgrade and verification
 
-[旧版から v4 への移行](https://github.com/Htkym/syntamark/blob/main/docs/migration-v4.ja.md) · [CommonMark 適合性](https://github.com/Htkym/syntamark/blob/main/docs/commonmark-support.md) · [入力の制限とキャンセル](https://github.com/Htkym/syntamark/blob/main/docs/safety.ja.md) · [性能測定](https://github.com/Htkym/syntamark/blob/main/docs/performance.ja.md) · [境界値の検証](https://github.com/Htkym/syntamark/blob/main/docs/formal-verification.ja.md) · [変更履歴](https://github.com/Htkym/syntamark/blob/main/CHANGELOG.ja.md)
+[Upgrade to v4](https://github.com/Htkym/syntamark/blob/main/docs/migration-v4.md) · [CommonMark conformance](https://github.com/Htkym/syntamark/blob/main/docs/commonmark-support.en.md) · [Limits and cancellation](https://github.com/Htkym/syntamark/blob/main/docs/safety.md) · [Benchmarks](https://github.com/Htkym/syntamark/blob/main/docs/performance.md) · [Bounded checks](https://github.com/Htkym/syntamark/blob/main/docs/formal-verification.md) · [Changelog](https://github.com/Htkym/syntamark/blob/main/CHANGELOG.md)
 
-[MIT ライセンス](https://github.com/Htkym/syntamark/blob/main/LICENSE) · [第三者のライセンス](https://github.com/Htkym/syntamark/blob/main/THIRD-PARTY-NOTICES.md)
+[MIT license](https://github.com/Htkym/syntamark/blob/main/LICENSE) · [Third-party notices](https://github.com/Htkym/syntamark/blob/main/THIRD-PARTY-NOTICES.md)

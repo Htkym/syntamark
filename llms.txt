@@ -8,8 +8,8 @@ Offsets are zero-based UTF-16 code units in the original snapshot. Check `Status
 
 ## Start here
 
-- [Quickstart](https://raw.githubusercontent.com/Htkym/syntamark/main/README.en.md) Install the package and run C# examples with expected output.
-- [日本語ガイド](https://raw.githubusercontent.com/Htkym/syntamark/main/README.md) 見出し、リンク、コード、YAML の抽出と原文位置の例。
+- [Quickstart](https://raw.githubusercontent.com/Htkym/syntamark/main/README.md) Install the package and run C# examples with expected output.
+- [日本語ガイド](https://raw.githubusercontent.com/Htkym/syntamark/main/README.ja.md) 見出し、リンク、コード、YAML の抽出と原文位置の例。
 - [Migrate to v4](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/migration-v4.md) Replace retired packages and editing sessions, then rebuild indexes.
 
 ## API guides

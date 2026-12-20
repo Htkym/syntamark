@@ -1,0 +1,11 @@
+<Solution>
+  <Project Path="src/Syntamark/Syntamark.csproj" />
+  <Project Path="samples/Syntamark.Roslyn/Syntamark.Roslyn.csproj" />
+  <Folder Name="/tests/">
+    <Project Path="tests/Syntamark.Comparison/Syntamark.Comparison.csproj" />
+    <Project Path="tests/Syntamark.Conformance/Syntamark.Conformance.csproj" />
+    <Project Path="tests/Syntamark.Portability/Syntamark.Portability.csproj" />
+    <Project Path="tests/Syntamark.Roslyn.Integration/Syntamark.Roslyn.Integration.csproj" />
+    <Project Path="tests/Syntamark.Safety/Syntamark.Safety.csproj" />
+  </Folder>
+</Solution>

@@ -6,7 +6,7 @@ using Syntamark;
 namespace Syntamark.Prose.Sample;
 
 internal sealed record ProseDiagnostic(string Rule, string Severity, string Message,
-    IReadOnlyList<RawSpan> RawFragments, MarkdownMappingPrecision Precision);
+    IReadOnlyList<SourceSpan> RawFragments, MarkdownMappingPrecision Precision);
 
 // Explicit sample integration: Syntamark itself has no Python or proofreading dependency.
 internal static class YomiyasuBridge
@@ -17,10 +17,10 @@ internal static class YomiyasuBridge
         if (!selection.HasSyntax || selection.Facts.Status == MarkdownParseStatus.Failed)
             throw new InvalidOperationException("Proofreading requires an available syntax snapshot.");
         var diagnostics = new List<ProseDiagnostic>();
-        foreach (var segment in selection.Segments)
+        foreach (var segment in selection)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var coordinates = new YomiCoordinates(segment.Text);
+            var coordinates = new TextCoordinateIndex(segment.Text, normalize: true);
             var start = new ProcessStartInfo(pythonExecutable)
             {
                 UseShellExecute = false,
@@ -55,7 +55,7 @@ internal static class YomiyasuBridge
                     || result.RootElement.GetProperty("format_version").GetInt32() != 2)
                     throw new InvalidOperationException("Unsupported Yomiyasu lint output format.");
                 foreach (var finding in result.RootElement.GetProperty("findings").EnumerateArray())
-                    diagnostics.Add(Map(segment, finding));
+                    diagnostics.Add(Map(segment, coordinates, finding));
             }
             finally
             {
@@ -66,9 +66,9 @@ internal static class YomiyasuBridge
         return diagnostics.AsReadOnly();
     }
 
-    internal static ProseDiagnostic Map(ProseSegment segment, JsonElement finding)
+    internal static ProseDiagnostic Map(ProseSegment segment, TextCoordinateIndex coordinates, JsonElement finding)
     {
-        var localLine = new YomiCoordinates(segment.Text).ToRawLine(finding.GetProperty("line").GetInt32());
+        var localLine = coordinates.ToRawLine(finding.GetProperty("line").GetInt32());
         var mapped = segment.Map(localLine);
         // Lint format 2 reports a line, not an exact token range suitable for replacement.
         var precision = mapped.Precision == MarkdownMappingPrecision.Exact

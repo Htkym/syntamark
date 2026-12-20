@@ -25,15 +25,28 @@ public sealed class PackageTests
         }
     }
 
+    [Fact]
+    public void AnalyzerAssemblyRendersThePinnedCommonMarkExamples()
+    {
+        var render = PortableMethod<Func<string, string>>(nameof(Consumer.Render));
+        foreach (var example in CommonMarkExample.All)
+            Assert.Equal(example.Html, render(example.Markdown));
+    }
+
+    private static T PortableMethod<T>(string name) where T : Delegate
+    {
+        var testAssembly = PortableContext.LoadFromAssemblyPath(typeof(PackageTests).Assembly.Location);
+        var probe = testAssembly.GetType(typeof(Consumer).FullName!, throwOnError: true)!;
+        Assert.Same(Portable, probe.GetMethod(nameof(Consumer.Parser))!.Invoke(null, null));
+        return probe.GetMethod(name)!.CreateDelegate<T>();
+    }
+
     [Theory]
     [InlineData(MarkdownProfile.CommonMark)]
     [InlineData(MarkdownProfile.Documentation)]
     public void RuntimeAndAnalyzerConsumersObserveTheSameContract(string profile)
     {
-        var testAssembly = PortableContext.LoadFromAssemblyPath(typeof(PackageTests).Assembly.Location);
-        var probe = testAssembly.GetType(typeof(Consumer).FullName!, throwOnError: true)!;
-        var observe = probe.GetMethod(nameof(Consumer.Observe))!.CreateDelegate<Func<string, string, string>>();
-        Assert.Same(Portable, probe.GetMethod(nameof(Consumer.Parser))!.Invoke(null, null));
+        var observe = PortableMethod<Func<string, string, string>>(nameof(Consumer.Observe));
         foreach (var (name, input) in Cases())
         {
             var expected = Consumer.Observe(input, profile);
@@ -86,6 +99,13 @@ public sealed class PackageTests
     private static class Consumer
     {
         public static Assembly Parser() => typeof(MarkdownParser).Assembly;
+
+        public static string Render(string input)
+        {
+            var syntax = MarkdownParser.ParseWithSyntax(input, "analyzer", "spec.md");
+            Assert.Equal(MarkdownParseStatus.Complete, syntax.Facts.Status);
+            return SyntaxHtml.Render(syntax.Root!);
+        }
 
         public static string Observe(string input, string profile)
         {

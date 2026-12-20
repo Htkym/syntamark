@@ -40,6 +40,21 @@ The runner retains one result at a time and lets the runtime schedule collection
 The report gives the median, minimum, maximum and raw samples in milliseconds and managed bytes per operation.
 The allocation counter covers the current thread. Machine load and collection timing affect elapsed time.
 
+To reproduce the three-process comparison, start from the same clean commit. Use a fresh output directory.
+
+~~~powershell
+$reports = 1..3 | ForEach-Object { ".local/comparison/repeat/$_.json" }
+foreach ($report in $reports) {
+    pwsh -NoProfile -File benchmarks/Syntamark.Comparison/Run-Proposal.ps1 -Output $report
+    if ($LASTEXITCODE) { throw 'Comparison failed.' }
+}
+./benchmarks/Syntamark.Comparison/Summarize-Proposal.ps1 -Reports $reports | Format-Table
+~~~
+
+The summary checks the assembly digests, fixtures, environment, sample counts and medians before combining runs.
+It reports the median of process medians, their range and the range of individual samples.
+The baseline build maps its temporary extraction directory to a fixed compiler path.
+
 | Row | Operation |
 | --- | --- |
 | `Guides.Markdig` | Build the Markdig syntax tree with precise source locations |

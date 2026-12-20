@@ -23,7 +23,9 @@ function Build-BenchmarkProject([string] $Project, [string[]] $Properties) {
 git -C $root archive --format=zip --output "$work/v3.zip" $baseline Directory.Build.props global.json src/Syntamark
 if ($LASTEXITCODE) { throw "Could not extract $baseline. Use a checkout with the v3 commit." }
 [IO.Compression.ZipFile]::ExtractToDirectory("$work/v3.zip", "$work/v3")
-Build-BenchmarkProject "$work/v3/src/Syntamark" @('-p:AssemblyName=Syntamark.V3', '-p:Version=3.0.0', "-p:SourceRevisionId=$baseline")
+$source = (Resolve-Path -LiteralPath "$work/v3").Path
+Build-BenchmarkProject "$source/src/Syntamark" @('-p:AssemblyName=Syntamark.V3', '-p:Version=3.0.0',
+    "-p:SourceRevisionId=$baseline", "-p:PathMap=$source=/_/v3")
 Build-BenchmarkProject $PSScriptRoot "-p:SyntamarkV3=$work/v3/src/Syntamark/bin/Release/net11.0/Syntamark.V3.dll"
 $tiered = $env:DOTNET_TieredCompilation
 try {

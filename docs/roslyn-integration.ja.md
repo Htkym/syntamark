@@ -1,46 +1,47 @@
-# Roslyn の AdditionalFiles から使う
+# Roslyn の AdditionalFiles を解析する
 
 [English](roslyn-integration.md) | 日本語
 
-サンプルのアナライザーは Markdown を Roslyn の `AdditionalFile` として読み込み、`TODO` を含む見出しに警告を出します。Roslyn 用のアダプターはアナライザー側が実装し、Syntamark 本体は Roslyn に依存しません。[サンプルプロジェクト](../samples/Syntamark.Roslyn/)
+[MarkdownTodoAnalyzer](../samples/Syntamark.Roslyn/MarkdownTodoAnalyzer.cs) は `.md` ファイルの見出しを読み、確認が必要な見出しの原文位置に診断を付けます。アナライザーは `netstandard2.0` を対象とし、アプリと同じ `Syntamark` の公開 API を使います。
 
-## Source パッケージとホスト要件
+## アナライザーに依存 DLL を同梱する
 
-このアナライザーは `netstandard2.0` を対象とし、C# 14 でコンパイルされ、`Microsoft.CodeAnalysis.Common` 4.14.0 を参照します。3.0.0 の Source を C# 14 以降でコンパイルするには .NET 10 以降の SDK を使います。リポジトリの統合検証ハーネスは `global.json` で指定された SDK `11.0.100` を使い、`net10.0` と `net11.0` で実行します。互換性を確認するときは、Roslyn API の参照バージョン、SDK のコンパイラー、アナライザーを実行するホストを区別してください。[SDK 要件と C# 13 の診断](migration-v3.ja.md)
-
-既定では、サンプルはチェックアウト内の `Portable/**/*.cs` をコンパイルします。候補モードでは `Syntamark.Source` を選択し、`SyntamarkIncludeSource` を有効にして `SyntamarkSourceVersion` に正確なパッケージバージョンを指定します。Portable Markdown とネイティブ YAML は YamlDotNet を必要とせずアナライザーのアセンブリへ直接コンパイルされます。アダプターからは内部の `Syntamark.Compilation` API を呼び出し、Roslyn のアセンブリはホスト側に任せてください。
-
-検証スクリプトは CLI コンパイラーと Roslyn アナライザードライバーを対象にします。IDE 統合、Visual Basic、.NET Framework のコンパイラーホストはこの検証行列の対象外です。
-
-## スナップショットと診断位置
-
-`AdditionalText.GetText(cancellationToken)` を呼び、取得したスナップショットを一度だけ文字列へ変換します。診断位置の算出にはその同じスナップショットの `snapshot.Lines.GetLinePositionSpan()` を使ってください。raw オフセットはスナップショット内の UTF-16 コード単位数です。Roslyn の `SourceText` と `Syntamark.Compilation.SourceText` は別の型です。
-
-読めないファイルに対してサンプルは `SMC002` を報告します。固定のスコープ ID を使い、ソース ID には大文字・小文字や相対パスを維持したまま Roslyn から渡されたパスを使います。
-
-構文を使うルールは `commonmark/0.31.2` プロファイルと必要な `MdAnalysisParts` を指定して `MdParser.Analyze` を呼び出します。見出しノードを探し、raw 範囲が一致する見出し facts に対してデコード済みテキストを検査します。予算停止などで構文が使えない場合は、構文を要するルールをスキップします。`Partial` と `Failed` は不完全な結果として扱ってください。
-
-見出し投影の `Map` 結果が返す断片のうち、最初を診断の主位置、残りを `additionalLocations` に使います。引用接頭辞などの隙間を除けるよう断片を分けたままにし、位置や修正案の提示にはマッピング精度を使ってください。サンプルは `Unknown` に精密な位置を付けず、`CoveringTokens` に自動修正を提供しません。
-
-`SMC000` はパーサースタンプ、解析状態、プロファイル、構文・HTML ノード数、YAML の状態を報告します。別の互換プロファイルによる検査でネイティブ YAML（`native-yaml/1`）とフロントマターを確認し、CommonMark の解析ではフロントマターを `Absent` として報告します。
-
-## 統合チェックの実行
-
-リポジトリのルートから、.NET 10 と .NET 11 のランタイムおよびビルドパックが入った環境で PowerShell 7 を使って実行します。
-
-```powershell
-pwsh -File tests/Syntamark.Roslyn.Integration/Verify.ps1
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Syntamark" Version="[4.0.0]" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Common" Version="[4.14.0]" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
 ```
 
-ローカルの 3.0.0 ペアをテストする場合は、`/path/to/verified-pair` を `pair-manifest.json` と `feed` ディレクトリが入ったディレクトリへ置き換えてください。スクリプトは、コンパイラーがそのマニフェストにあるパーサースタンプを読み込んだかを検証します。
+アナライザーを配布する際は、出力先の `Syntamark.dll` をアナライザー本体の隣に置きます。NuGet でアナライザーを配る場合は両方を `analyzers/dotnet/cs` に含めます。`PrivateAssets="all"` だけでは依存 DLL はアナライザーのパッケージに入りません。Roslyn 本体はホストが提供します。
+
+[コンパイラー用の検証プロジェクト](../tests/Syntamark.Roslyn.Integration/CompilerHost/CompilerHost.csproj) は 2 つの DLL を `Analyzer` として指定し、検査する Markdown を `AdditionalFiles` に追加しています。
+
+## 同じスナップショットから位置を求める
+
+`AdditionalText.GetText(token)` が返す `SourceText` を `snapshot` として保持してください。`MarkdownParser.Analyze` に `snapshot.Length` と `index => snapshot[index]` を渡せば、部分テキストも全文を文字列に変換せずに読めます。文字をまとめてコピーする場合は `snapshot.CopyTo` を指定します。
+
+見出しの `RawSpan` を `TextSpan` に変換し、そのスナップショットの `Lines.GetLinePositionSpan` で位置を求めます。Roslyn の行と列は 0 始まりです。編集でファイルが変わったら、新しい入力に対して解析と位置計算をやり直します。
+
+サンプルは CommonMark の解析結果と、文書向けの文法でヘッダーだけを解析した結果を `SMC000` に記録します。`SMC001` は見出しの確認、`SMC002` は読み込み失敗を示します。構文木または見出しが不完全なときは `SMC001` を出しません。
+
+## パッケージをコンパイラーで検証する
+
+.NET 10 と 11 の SDK と PowerShell 7 を用意し、リポジトリのルートで実行します。
 
 ```powershell
-$pair = '/path/to/verified-pair'
-$feed = Join-Path $pair 'feed'
-$manifest = Get-Content -LiteralPath (Join-Path $pair 'pair-manifest.json') -Raw | ConvertFrom-Json
-pwsh -File tests/Syntamark.Roslyn.Integration/Verify.ps1 -CandidateVersion 3.0.0 -CandidateFeed "$feed" -ExpectedParserVersion $manifest.parserVersion
+dotnet pack src/Syntamark -c Release -o .local/feed
+pwsh -NoProfile -File tests/Syntamark.Roslyn.Integration/Verify.ps1 -CandidateVersion 4.0.0 -CandidateFeed .local/feed
 ```
 
-チェックでは警告を解消する編集、削除、リネーム、`.md` に一致しなくなったファイル、読込不能な入力、資源停止、キャンセルを扱います。ローカル候補の結果が対象にするのは、検証した CLI とドライバー上のこれらのケースです。正式発行と公開パッケージの提供にはそれぞれ別の記録が必要です。
+スクリプトは候補を専用のキャッシュに復元し、両ランタイムでドライバーと実コンパイラーを実行します。検証用の見出しに対する `SMC001` は SARIF で 4 行 3 列から 15 列の手前までです。ファイルを `# Done` に変更して再ビルドすると、この診断が消えることも確認します。
 
-[AdditionalText.GetText](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.additionaltext.gettext?view=roslyn-dotnet-4.14.0) · [RegisterAdditionalFileAction](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.diagnostics.analysiscontext.registeradditionalfileaction?view=roslyn-dotnet-4.14.0) · [Location.Create](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.location.create?view=roslyn-dotnet-4.14.0)
+記録は `.local/roslyn-canary/<TFM>/result.json` と SARIF に残ります。引数を省略するとプロジェクト参照で実行します。IDE 内での実行はこの検査の範囲外です。

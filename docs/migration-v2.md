@@ -2,13 +2,15 @@
 
 [日本語](migration-v2.ja.md)
 
+This page records the v2 procedure. For current packages, follow the [v4 migration guide](migration-v4.md).
+
 Use the runtime and Source packages from the same immutable pair. The installation examples use `2.0.0-preview.2026111303`; select a pair that includes the APIs you need. A pair in a local candidate feed has not necessarily been published to NuGet.org. Existing published `1.2.0` packages remain unchanged. Compiler-host consumers opt in to `Syntamark.Source` as before and continue to use its internal portable API through their own adapter.
 
 The planned stable pair is `2.0.0`. Switch both package references and the expected parser stamp together when a formal pair is available.
 
 ## YAML dependencies and behavior
 
-Remove direct YamlDotNet references that existed only to consume Syntamark.Source. Syntamark's native YAML implementation is included in both packages. There is no YamlDotNet fallback. The generic parser uses the `native-yaml/1` profile; its supported grammar and limits are described in [Native YAML](native-yaml.md).
+Remove direct YamlDotNet references that existed only to consume Syntamark.Source. Syntamark's native YAML implementation is included in both packages. There is no YamlDotNet fallback. The generic parser uses the `native-yaml/1` profile; its supported grammar and limits are described in [Native YAML](https://github.com/Htkym/syntamark/blob/41d47084b7bf20dccafce107601fecc272a04ca6/docs/native-yaml.md).
 
 The parser preserves ordered mapping entries and duplicate keys rather than silently selecting the last value. Inspect the result's status and diagnostics before constructing a typed view. Advanced YAML features outside the declared subset remain in the original source and produce diagnostics. Preserving source bytes does not establish that an unsupported document was parsed successfully. Front matter still requires a mapping root, while the generic YAML entry also accepts sequences and scalars. C# naming, required fields, numeric overflow, timestamps and typed conversion belong to the consumer.
 
@@ -32,7 +34,7 @@ Definition continuation supports indented text and blank-separated blocks. Escap
 
 ## Editing positions
 
-`RawSpan` keeps its original marker-inclusive UTF-16 meaning. Additional [syntax properties](syntax-design.en.md) expose content spans, reference labels, table cells and directive attributes. Use each nullable position and mapping precision rather than deriving an edit range from a display string. A covering range can include syntax or excluded gaps and does not establish that replacement is safe.
+`RawSpan` keeps its original marker-inclusive UTF-16 meaning. Additional [syntax properties](https://github.com/Htkym/syntamark/blob/41d47084b7bf20dccafce107601fecc272a04ca6/docs/syntax-design.en.md) expose content spans, reference labels, table cells and directive attributes. Use each nullable position and mapping precision rather than deriving an edit range from a display string. A covering range can include syntax or excluded gaps and does not establish that replacement is safe.
 
 ### Snapshots and segments
 
@@ -162,8 +164,8 @@ The Source package provides the same operation as `Syntamark.Compilation.MdLinkE
 
 ## Edited snapshots and proofreading
 
-Use [`CreateSession` and `ApplyEdits`](selective-analysis.md#analyze-edited-snapshots) for opt-in paragraph reuse. Existing parse methods keep their behavior. A session returns positions for the new snapshot and explains full-parse fallbacks; persistent syntax node IDs are not guaranteed. Logical resource counters do not establish a timing improvement.
+Use [`CreateSession` and `ApplyEdits`](https://github.com/Htkym/syntamark/blob/41d47084b7bf20dccafce107601fecc272a04ca6/docs/selective-analysis.md#analyze-edited-snapshots) for opt-in paragraph reuse. Existing parse methods keep their behavior. A session returns positions for the new snapshot and explains full-parse fallbacks; persistent syntax node IDs are not guaranteed. Logical resource counters do not establish a timing improvement.
 
 Editors that need selected facts and unsupported-syntax candidates should use `CreateAnalysisSession`. Its distinct `MarkdownAnalysisSession` exposes availability-aware `Analysis` rather than a full-document facade. The portable `MdParseSession.CreateForAnalysis` result also retains legacy rendering `Blocks` from that parse. Requested parts survive both delta and full-parse paths; request `UnsupportedSyntax` explicitly and keep document and transformed-body snapshots separate. The earlier `2.0.0-preview.20261113` pair remains unchanged with its original session API. To use selected-analysis sessions, update both package references and the expected parser stamp to a pair containing that API.
 
-The [prose sample](prose-consumer.md) can invoke a caller-supplied Yomiyasu lint CLI explicitly. It sends selected text segments, maps line diagnostics back to original source fragments, and performs no automatic edits. Python and proofreading remain optional consumer dependencies. Partial parse information, line-only lint positions and unknown source mappings must not be upgraded to exact edits.
+The [prose sample](https://github.com/Htkym/syntamark/blob/41d47084b7bf20dccafce107601fecc272a04ca6/docs/prose-consumer.md) can invoke a caller-supplied Yomiyasu lint CLI explicitly. It sends selected text segments, maps line diagnostics back to original source fragments, and performs no automatic edits. Python and proofreading remain optional consumer dependencies. Partial parse information, line-only lint positions and unknown source mappings must not be upgraded to exact edits.

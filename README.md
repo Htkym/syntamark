@@ -1,65 +1,59 @@
 # Syntamark
 
-[English](README.en.md) | 日本語
+[English](https://github.com/Htkym/syntamark/blob/main/README.en.md) | 日本語
 
-Syntamark は Markdown と YAML の構文、見出し、リンク、本文、元テキストの位置を取り出すライブラリです。HTML の描画やサイトの規則、C# 型へのバインドは利用側で行います。`Syntamark` 実行時パッケージは .NET 10 と .NET 11 に対応し、`Syntamark.Source` は C# 14 以降を前提として `netstandard2.0` のコンパイラーホストプロジェクトで利用できます。
+Syntamark は Markdown の見出しやリンク、コードを抽出し、原文中の位置を返す .NET ライブラリです。たとえば、見出しに含まれる `&` が原文の `&amp;` から来ている場合、元の 5 文字の範囲を特定できます。
 
 ## 導入
 
-以下の例では検証を通したパッケージペアのバージョンを使っています。使用するペアに合わせてバージョンを指定し、`/path/to/verified-pair/feed` は `.nupkg` ファイルを入れたディレクトリへ置き換えてください。ローカルでの検証、正式発行、NuGet.org への公開には、それぞれ別の根拠が必要です。詳しくは [3.0.0 への移行ガイド](docs/migration-v3.ja.md) とリポジトリの `CHANGELOG.ja.md` を参照してください。
-
-```powershell
-$feed = '/path/to/verified-pair/feed'
-dotnet add package Syntamark --version 3.0.0 --source "$feed"
-```
-
-```csharp
-using Syntamark;
-
-var document = MarkdownParser.Parse("# Hello", "example", "hello.md");
-Console.WriteLine(document.Status);
-Console.WriteLine(document.Headings.Count);
-```
-
-`scopeId` と `sourceId` は呼び出し元が指定する入力の識別子です。位置の offset と長さは元入力の UTF-16 code unit を使います。結果の `Status`、`Coverage`、`Diagnostics` を確認して、解析できた範囲を判断してください。
-
-`Syntamark.Source` は portable source を明示的に `Compile` へ追加するパッケージです。同じ検証を通したフィードから復元するよう利用側の NuGet ソースを設定し、実行時パッケージと併用する場合は同じ不変ペアにそろえてください。C# 14 に対応する .NET 10 以降の SDK が必要で、`net11.0` を対象にする場合は .NET 11 SDK を使います。このパッケージは内部の Portable API を提供し、ネイティブ YAML 実装を含むため YamlDotNet への依存はありません。
+v4 ではアプリと Roslyn アナライザーに同じ `Syntamark` パッケージを使います。対象は `netstandard2.0`、`net10.0`、`net11.0` です。YAML の解析も含め、外部パッケージへの依存はありません。
 
 ```xml
-<PropertyGroup>
-  <LangVersion>14.0</LangVersion>
-  <SyntamarkIncludeSource>true</SyntamarkIncludeSource>
-  <SyntamarkSourceVersion>3.0.0</SyntamarkSourceVersion>
-</PropertyGroup>
 <ItemGroup>
-  <PackageReference Include="Syntamark.Source" Version="[3.0.0]"
-                    PrivateAssets="all" IncludeAssets="build" />
+  <PackageReference Include="Syntamark" Version="[4.0.0]" />
 </ItemGroup>
 ```
 
-## 解析方法
+公開前に試す場合は、リポジトリのルートで `dotnet pack src/Syntamark -c Release -o .local/feed` を実行してください。利用側の NuGet ソースに、生成した `.local/feed` の絶対パスを追加します。
 
-既定の Markdown プロファイルは `lithosharp-markdown/1` です。標準 Markdown には `commonmark/0.31.2`、脚注とディレクティブ属性を含む文書向けの構文には `syntamark-docs/2` を明示的に選んでください。各プロファイルの対応範囲は [公開機能ガイド](docs/public-features.ja.md#profiles) で確認できます。
+## リンク先の見出しとインラインコードを調べる
 
 ```csharp
-var options = new MarkdownParseOptions(profileId: "syntamark-docs/2");
-var syntax = MarkdownParser.ParseWithSyntax("# Guide\n", "docs", "guide.md", options: options);
+using System;
+using System.Linq;
+using Syntamark;
+
+const string raw = "# Guide\n\nSee [setup](#guide) and `Panel.Start`.";
+var result = MarkdownParser.Analyze(raw, MarkdownAnalysisParts.AllFacts, "site", "guide.md");
+if (result.Status != MarkdownParseStatus.Complete)
+    throw new InvalidOperationException(result.Diagnostics.First().Message);
+
+var doc = result.Document;
+var heading = doc.ResolveAnchor(doc.Links.Single().Target!)!;
+var code = doc.CodeSpans.Single();
+Console.WriteLine($"{heading.Slug} {code.Code} {code.SectionLocalKey}");
+Console.WriteLine(raw.Substring(code.ContentSpan.Start, code.ContentSpan.Length));
 ```
 
-`Parse` は facts、`ParseWithSyntax` は同じ解析から facts と読み取り専用の構文を返します。必要な情報だけを取得する `Analyze`、header の区切りだけを調べる `ScanFrontMatter`、すでに変換済みの本文を渡す `MarkdownInputKind.Body`、編集差分を渡す `CreateSession` も利用できます。解析が完了したことと、すべての構文や位置情報が完全であることは別です。
+出力の 1 行目は `guide Panel.Start section-0`、2 行目は `Panel.Start` です。`"site"` は文書群、`"guide.md"` はその中の文書を識別します。各 `SourceSpan` は原文の先頭を 0 とし、開始位置と長さを UTF-16 コード単位で表します。
 
-| 目的 | ガイド |
-|---|---|
-| 全公開機能、英日ガイド、API と例の対応 | [公開機能](docs/public-features.ja.md) |
-| 選択解析、Body 入力、header scan、増分解析 | [選択解析と編集](docs/public-features.ja.md#analysis) |
-| 構文の探索、内容・ラベル・属性の位置 | [構文 API](docs/syntax-design.md) |
-| .NET 11 向け資産と C# 14 要件 | [3.0.0 への移行](docs/migration-v3.ja.md) |
-| 脚注、profile、位置対応、依存の移行 | [2.0 への移行](docs/migration-v2.ja.md) |
-| 汎用 YAML、原文保持、診断、制限 | [Native YAML](docs/native-yaml.ja.md) |
-| 本文の抽出、Yomiyasu の明示実行、診断位置の復帰 | [校正連携](docs/public-features.ja.md#prose) |
-| compiler host と Source package | [Roslyn 統合](docs/roslyn-integration.ja.md) |
-| 処理予算、キャンセル、入力の制限 | [資源制限とキャンセル](docs/public-features.ja.md#resources) |
-| 編集セッションで段落を再利用する際の資源制限と予算再生 | [検証ガイド](docs/formal-verification.ja.md) |
-| 3.0.0 の割り当て測定と問い合わせ費用 | [性能](docs/performance.ja.md) |
+## 用途に合わせて解析する
 
-プロジェクトのライセンスは MIT です。著作権と第三者データの通知は `LICENSE`、`THIRD-PARTY-NOTICES.md`、`licenses/` に記載しています。
+| 目的 | API |
+| --- | --- |
+| 見出し、リンク、所属セクションなどをまとめて取得する | `MarkdownParser.Parse` |
+| 必要な項目だけを調べる | `MarkdownParser.Analyze` と `MarkdownAnalysisParts` |
+| 構文木をたどって表示や変換を行う | `MarkdownParser.ParseWithSyntax` |
+| YAML の範囲と本文の開始位置を調べる | `MarkdownParser.ScanFrontMatter` |
+| 校正する文章を取り出す | `MarkdownDocument.ExtractProseSegments` |
+| 行と列、UTF-16、UTF-8、Unicode スカラーの位置を変換する | `TextCoordinateIndex` |
+
+既定の文法は CommonMark 0.31.2 です。表、タスクリスト、脚注、数式、YAML フロントマターなどをまとめて有効にするには `new MarkdownParseOptions(profileId: MarkdownProfile.Documentation)` を渡します。拡張を個別に選ぶには `MarkdownFeatures` を指定します。
+
+解析結果を編集や索引の更新に使う前に、`Status`、`Coverage`、`Diagnostics` を確認してください。
+
+## 関連資料
+
+[移行ガイド](https://github.com/Htkym/syntamark/blob/main/docs/migration-v4.ja.md) · [公開 API](https://github.com/Htkym/syntamark/blob/main/docs/public-features.ja.md) · [構文木](https://github.com/Htkym/syntamark/blob/main/docs/syntax-design.md) · [YAML](https://github.com/Htkym/syntamark/blob/main/docs/native-yaml.ja.md) · [校正と座標変換](https://github.com/Htkym/syntamark/blob/main/docs/prose-consumer.md) · [Roslyn](https://github.com/Htkym/syntamark/blob/main/docs/roslyn-integration.ja.md) · [性能](https://github.com/Htkym/syntamark/blob/main/docs/performance.ja.md) · [資源制限の検証](https://github.com/Htkym/syntamark/blob/main/docs/formal-verification.ja.md) · [変更履歴](https://github.com/Htkym/syntamark/blob/main/CHANGELOG.ja.md)
+
+Syntamark のライセンスは [MIT](https://github.com/Htkym/syntamark/blob/main/LICENSE) です。第三者のデータとライセンスは [THIRD-PARTY-NOTICES.md](https://github.com/Htkym/syntamark/blob/main/THIRD-PARTY-NOTICES.md) に記載しています。

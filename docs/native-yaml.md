@@ -2,7 +2,7 @@
 
 [English](native-yaml.md) | [日本語](native-yaml.ja.md)
 
-`YamlParser` provides the single-document `native-yaml/1` syntax profile without a YamlDotNet dependency. The runtime API is in `Syntamark`; the same implementation is included as internal `MdYamlParser` and related types in `Syntamark.Source`. This API parses syntax and scalar meaning. It does not construct C# objects or validate content against a consumer's schema.
+`YamlParser` implements the single-document `native-yaml/1` profile. The `Syntamark` package includes the parser for applications and analyzers without a YamlDotNet dependency. Consumers handle schema validation and object construction.
 
 ```csharp
 using System;
@@ -20,7 +20,7 @@ if (yaml.Status == MarkdownParseStatus.Complete && yaml.Root is { Kind: Markdown
 
 The profile accepts block and flow mappings and sequences, nesting, empty collections, plain and single/double-quoted scalars, quoted escapes, and literal/folded block scalars with indentation and chomping indicators. It implements a documented subset rather than the complete YAML grammar. A generic document root may be a mapping, sequence, or scalar. An optional document boundary belongs to that single YAML document; multiple documents produce a diagnostic. Empty input can complete with a null `Root`; this differs from a missing Markdown front matter envelope.
 
-Mapping `Entries` preserve source order and each key/value pair. Keys must be non-null scalars. Duplicate-key comparison uses the Core scalar kind and canonical value: `true` and `True` are equal, and numeric spellings with the same value are equal, while integer `1` and string `"1"` are distinct. String keys retain their code-point values without Unicode normalization. Sequence elements are in `Children`. Scalars expose their decoded `Value`, `ScalarStyle`, `ScalarKind`, and `Projection`. `GetRawText()` returns the node's original source slice. Container values are null; do not interpret a container's scalar properties as a scalar value.
+Mapping `Entries` preserve key and value pairs in source order. Keys must be non-null scalars. Duplicate-key detection compares Core scalar kinds and canonical values. For example, `true` and `True` match. Integer `1` and string `"1"` differ. The parser preserves Unicode code points in string keys. Sequences expose `Children`. Scalars expose `Value`, `ScalarStyle`, `ScalarKind` and `Projection`. Containers have null values. Use a node’s `RawSpan` to read its source from `YamlDocument.RawText`.
 
 `ScalarKind` separates `String`, `Null`, `Boolean`, `Integer`, `Float`, and `Unknown` using YAML 1.2 Core interpretation. Quoted `"false"` and `"null"` are strings. Date-like values remain strings. Numeric width, overflow, non-finite values and conversion into a particular .NET type belong to the consumer; the parser does not choose them implicitly.
 
@@ -44,16 +44,7 @@ These categories describe parsing rather than schema validity. An empty diagnost
 
 ## Cancellation
 
-The result depends on the entry point and the phase that observes the token:
-
-| Entry point and phase | Outcome |
-|---|---|
-| Generic `YamlParser.Parse` / `ParseUtf8` observes cancellation | `Failed` result, null `Root`, and a `Canceled` diagnostic |
-| Runtime public node/diagnostic construction observes cancellation after the generic parse | `OperationCanceledException` |
-| Markdown parsing, including front matter parsing | `OperationCanceledException` |
-| `FrontMatter.GetYamlSyntax(cancellationToken)` observes cancellation | `OperationCanceledException`, including before returning a cached view |
-
-A canceled result is not an empty valid YAML document. Code using these entry points should handle the relevant result and exception paths.
+When standalone `YamlParser.Parse` or `ParseUtf8` observes cancellation, the result has `Failed` status, a null root and a `Canceled` diagnostic. Cancellation during Markdown parsing, including YAML front matter, raises `OperationCanceledException`.
 
 ## Original bytes and positions
 
@@ -73,7 +64,7 @@ if (yaml.GetOriginalUtf8() is { } retained)
 
 Node and diagnostic ranges use the decoded source's UTF-16 coordinates, including a retained BOM. They are not byte offsets. Rejection before decoding can leave `RawText` empty and a diagnostic span of `[0, 0)`; this is not a byte-error offset.
 
-`Projection.Map` maps a decoded scalar range back to source fragments and reports its precision. Unchanged scalar text can map exactly; escaped quoted text can cover a larger source token. Folded or block scalar text can have an `Unknown` mapping. Inspect `Precision` and `RawFragments` before using a range for an edit. For composed transformations and versioned edits, see [the position-mapping migration guide](migration-v2.md#editing-positions).
+`Projection.Map` maps a decoded scalar range back to source fragments. A quoted escape can cover an entire token. A folded or block scalar may have `Unknown` precision. Check `Precision` and `RawFragments` before editing. See [the source mapping examples](public-features.md).
 
 The syntax parser does not provide a general formatter or arbitrary YAML editor. For an unchanged document, write the retained bytes. For a supported explicit edit, validate the original snapshot and expected text before changing a range. A consumer that writes new YAML must choose quoting and scalar types explicitly and verify the result by reading it again.
 
@@ -107,26 +98,25 @@ These are processing limits, not elapsed-time or allocation measurements. `Optio
 
 ## Markdown front matter
 
-Markdown document parsing uses the same native parser for recognized front matter and requires a mapping root. Its existing `MarkdownYamlNode` projection keeps alternating key/value children for compatibility. `FrontMatter.GetYamlSyntax()` exposes the rich `YamlDocument` from that same parse, without parsing again; the public wrapper is created only when requested. Invalid or unsupported front matter retains the mapping projection when one is available and reports an invalid state. Check `FrontMatter.State` and document diagnostics before binding it.
+Select `MarkdownProfile.Documentation` or enable `MarkdownFeatures.FrontMatter` on document input. `MarkdownInputKind.Body` treats the delimiters as body text.
 
-The native front matter document's ranges are local to the YAML slice. Add `FrontMatter.YamlSpan.Start` to a native node or diagnostic start when mapping it to the complete Markdown input. The compatibility `FrontMatter.Root` ranges already refer to the complete input and must not be shifted again. No native document is returned when no YAML parse was performed. A front matter view has no separately retained UTF-8 snapshot. The Markdown API receives text; callers needing byte-for-byte file preservation must retain the original Markdown bytes themselves. `GetYamlSyntax()` does not copy the complete Markdown into a second byte buffer.
+A valid Markdown header requires a mapping root. `FrontMatter.Root` and `FrontMatter.YamlSyntax.Root` share that mapping. Read YAML diagnostics from `YamlSyntax`. Check `FrontMatter.State` before using partial data. If no YAML parse ran, `YamlSyntax` is null.
+
+Node and diagnostic ranges start at the beginning of the original Markdown, including any BOM and original line endings. Use these offsets directly. The example prints `😀`.
 
 ```csharp
 using System;
 using Syntamark;
 
 const string markdown = "\uFEFF---\r\ntitle: 😀\r\n---\r\n# Guide\r\n";
-var document = MarkdownParser.Parse(markdown, "site", "guide.md");
+var options = new MarkdownParseOptions(profileId: MarkdownProfile.Documentation);
+var document = MarkdownParser.Parse(markdown, "site", "guide.md", options: options);
 if (document.FrontMatter.State == MarkdownFrontMatterState.Parsed
-    && document.FrontMatter.YamlSpan is { } yamlSpan
-    && document.FrontMatter.GetYamlSyntax()?.Root is { Kind: MarkdownYamlKind.Mapping } root)
+    && document.FrontMatter.Root is { } root)
 {
-    var local = root.Entries[0].Value.RawSpan;
-    var full = new RawSpan(yamlSpan.Start + local.Start, local.Length);
-    Console.WriteLine(markdown.Substring(full.Start, full.Length)); // 😀
+    var span = root.Entries[0].Value.RawSpan;
+    Console.WriteLine(markdown.Substring(span.Start, span.Length));
 }
 ```
 
-Front matter parsing uses the owning `MarkdownParseOptions` and shared Markdown processing budget. Passing a token to `GetYamlSyntax` controls view construction, not a new YAML parse or a separate set of limits.
-
-`ScanFrontMatter` only identifies delimiters and source ranges. It does not parse YAML. CommonMark treats YAML-looking text as ordinary Markdown, and `MarkdownInputKind.Body` disables document-envelope recognition. These choices are independent of the generic YAML profile.
+`ScanFrontMatter` locates delimiters and ranges. Request only `MarkdownAnalysisParts.FrontMatter` from `Analyze` to read YAML values without parsing the body. Markdown resource limits cover front matter. Keep the original Markdown bytes if you need byte-for-byte preservation.

@@ -1,38 +1,20 @@
 # CommonMark 0.31.2 の対応範囲
 
-`commonmark/0.31.2` は明示して選ぶ profile である。既定の `lithosharp-markdown/1` は拡張を含む互換 profile として利用できる。選択方法と HTML・front matter の違いは [profile の使い方](profile-design.md)を参照。
+Syntamark 4 は既定で `MarkdownProfile.CommonMark` を使います。リポジトリに固定した [CommonMark 0.31.2 の仕様例](../tests/Fixtures/CommonMark/0.31.2/README.md) は 652 件です。`net10.0`、`net11.0`、`netstandard2.0` の 3 種類の DLL で、652 件すべての構文木からテスト用に生成した HTML が仕様例の期待値と一致しました。
 
-文書向けの `syntamark-docs/2` は互換 profile の拡張に脚注とディレクティブ属性を加える。CommonMark profile の意味と既定値は変わらない。脚注の元ラベル、定義、参照回数、位置は [2.0 への移行](migration-v2.md#markdown-profiles-and-footnotes)を参照する。
+## 検証する内容
 
-## 対応する構文
+[仕様例のテスト](../tests/Syntamark.Conformance/CommonMarkTests.cs) は SHA-256 と例番号で元のデータを確認したうえで、既定の文法で全文を解析します。検査の対象は親子の範囲、子の順序、原文の切り出しです。見出し、リンク、インラインコードについては選択解析の結果とも照合します。
 
-CommonMark profile は次の標準カテゴリを扱う。
+[移植性のテスト](../tests/Syntamark.Portability/PackageTests.cs) は `netstandard2.0` の DLL を別の `AssemblyLoadContext` に読み込み、同じ 652 件の HTML を検査します。別の [比較テスト](../tests/Syntamark.Comparison/CommonMarkComparison.cs) では Markdig との差を記録します。合否の基準は仕様例にある期待値です。
 
-| 分類 | 構文 |
-|---|---|
-| 基本規則 | tab、backslash escape、文字参照・数値文字参照、構文の優先順位 |
-| 見出し・段落 | ATX 見出し、Setext 見出し、段落、空行、区切り線 |
-| コンテナ | block quote、list item、ordered / unordered list |
-| コード | indented code block、fenced code block、code span |
-| インライン | inline の優先順位、強調、強い強調、link、参照定義、image、autolink |
-| HTML | HTML block の7種、inline の raw HTML |
-| テキスト | hard line break、soft line break、通常のテキスト |
+```powershell
+dotnet restore Syntamark.slnx --locked-mode
+dotnet test -c Release --no-restore
+```
 
-table、task list、strikethrough、裸 URL などの拡張は、この profile では特別扱いしない。
+## 結果の読み方
 
-## 公式例と利用上の限界
+HTML の生成は検証用です。製品の API は生の HTML をブロックやインラインのノードとして保持します。描画する側で、許可するタグや属性を決めてください。HTML の扱いによっては、解析が完了しても復号後の位置が一部不明になります。
 
-1.x の基準実装で実行した CommonMark 0.31.2 の公式652例に対する HTML 比較は次のとおり。新しい文書向け profile の測定結果は含まない。
-
-| Profile | 一致 | 差分 | 比較用 renderer で観測不可 |
-|---|---:|---:|---:|
-| `commonmark/0.31.2` | 652 | 0 | 0 |
-| `lithosharp-markdown/1` | 521 | 129 | 2 |
-
-この結果は公式例での対応範囲を示し、あらゆる入力への完全準拠、facts の完全性、位置や mapping の正しさを証明するものではない。互換 profile の差分には拡張や front matter の扱いの違いが含まれ、差分数を不具合数とはみなさない。観測不可の2例は、比較用 renderer が互換 profile の raw info string を解釈しないためである。
-
-`ParseWithSyntax` の `RawSpan` は不明な場合に null となる。互換 profile では公式例中の25個の emphasis node に、親子の包含や兄弟の順序と矛盾する内部位置があり、構文 view はその位置を null として返す。位置を推測して補わない。
-
-解析終了を表す `Status` の `Complete` と、対応範囲を表す `Coverage` は別の契約である。`markdownSyntax` capability は CommonMark profile でも `Partial` であり、HTML の自然文投影や一部の decoded mapping には制約がある。解析結果から「存在しない」と判断する前に、status・coverage・diagnostics を確認する。
-
-HTML は構文として認識するが、HTML renderer、DOM、MDX の実行機能は提供しない。構文 view の位置と所有権については [構文 view の使い方](syntax-design.md)を参照。
+`MarkdownProfile.Documentation` では [文書向けの拡張](profile-design.md) が有効になります。たとえば先頭の YAML はフロントマターとして扱われるため、同じ入力でも CommonMark だけを使う場合と構文木が変わります。652 件の一致は拡張を無効にした既定の文法での結果です。

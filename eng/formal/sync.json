@@ -1,5 +1,5 @@
 {
-  "sourceRevision": "a44187dc91891cee44e3c7c5b4b9101226116d21",
+  "sourceRevision": "9f68449d9ad06c88e270552387a5fdff8b740192",
   "verification": "Local feature branch. Requires separate mainline confirmation after integration.",
   "previousMainline": "41d47084b7bf20dccafce107601fecc272a04ca6",
   "sdk": "11.0.100",
@@ -20,12 +20,12 @@
     "global.json": "269797b2bbf6a2a4ec2a1598579db3d80eee7c2b",
     "Directory.Build.props": "ef30254358686ca946820740c70c1db7188ae6c4",
     "eng/Verify-Formal.ps1": "c5dd0ac7d9905dbc76fada0f31224ddcbf45439e",
-    "tests/Syntamark.Safety": "a9ecbffbf03a0f7b9fd841e2e349012a6920574b",
-    "tests/Syntamark.Conformance": "e1b4be9bc175ee233b6eb1fe845377a303c0c85f",
+    "tests/Syntamark.Safety": "61d004759e6f23d8bc8da5b38a187d4b35d8f258",
+    "tests/Syntamark.Conformance": "e5caeaf3c3febe970c8d16a4376f2905d0c97c4c",
     "tests/SourceAssertions.cs": "ac265212fd61033fb0349aaf550118ea7b7709cf",
     "tests/CommonMarkExample.cs": "2f2062ea0ce06beb15173200c96d40b9cd9a341f",
     "tests/Fixtures/CommonMark/0.31.2": "9696a4f83fd39b775d850287ab842a80e233f56e",
-    "tests/Directory.Build.props": "82a3fa3e92f5eef413022e68b0689518565c78c0",
+    "tests/Directory.Build.props": "babb58c7d63bad5d00cbc1e087b2534c5c8a327e",
     ".github/workflows/component.yml": "bf88c69176c9d72a17ba572930feeffeda4147bd",
     ".agents/skills/verify-markdown-resource-limits/SKILL.md": "0467b146151693c0374707bc0561a7d884c7122f"
   }

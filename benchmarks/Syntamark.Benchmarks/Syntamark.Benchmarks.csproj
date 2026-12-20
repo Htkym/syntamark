@@ -5,10 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <SyntamarkAssembly Condition="'$(SyntamarkAssembly)' == ''">../../src/Syntamark/bin/Release/$(TargetFramework)/Syntamark.dll</SyntamarkAssembly>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="Syntamark" HintPath="$(SyntamarkAssembly)" />
-    <Compile Include="../../tests/Syntamark.Portability/QueryChecks.cs" Link="QueryChecks.cs" />
+    <ProjectReference Include="../../src/Syntamark/Syntamark.csproj" />
   </ItemGroup>
 </Project>

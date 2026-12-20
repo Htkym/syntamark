@@ -1,7 +1,4 @@
-using System.Collections;
 using System.Diagnostics;
-using System.Linq.Expressions;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -18,11 +15,8 @@ internal static class SyntaxAndListBenchmarks
     {
         if (args.Length != 3)
             throw new ArgumentException("Usage: --syntax|--list <source-label> <new-results.json>");
-        var options = new MarkdownParseOptions(profileId: "commonmark/0.31.2");
-        Func<string, object> parse = raw => MarkdownParser.Parse(raw, "benchmark", "fixed.md", options: options);
-        Func<object, MarkdownDocument> facts = value => (MarkdownDocument)value;
-        var results = args[0] == "--syntax" ? Syntax(parse, facts, options) : Lists(parse, facts);
-        var probe = (MarkdownDocument)parse("# identity\n");
+        var results = args[0] == "--syntax" ? Syntax() : Lists();
+        var probe = Parse("# identity\n");
         var assembly = typeof(MarkdownParser).Assembly;
         var output = new
         {
@@ -43,37 +37,31 @@ internal static class SyntaxAndListBenchmarks
             semanticExclusions = new[] { "ParserVersion" },
             results
         };
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(args[2]))!);
         using var stream = new FileStream(args[2], FileMode.CreateNew);
         JsonSerializer.Serialize(stream, output, new JsonSerializerOptions { WriteIndented = true });
         Console.WriteLine(JsonSerializer.Serialize(new { mode = args[0], status = "COMPLETE", output = args[2] }));
     }
 
-    private static object Syntax(Func<string, object> parse, Func<object, MarkdownDocument> facts, MarkdownParseOptions options)
+    private static MarkdownDocument Parse(string raw) => MarkdownParser.Parse(raw, "benchmark", "fixed.md");
+    private static MarkdownSyntaxDocument ParseSyntax(string raw) => MarkdownParser.ParseWithSyntax(raw, "benchmark", "fixed.md");
+
+    private static object Syntax()
     {
-        var method = typeof(MarkdownParser).GetMethod("ParseWithSyntax", BindingFlags.Public | BindingFlags.Static)
-            ?? throw new InvalidOperationException("The selected assembly does not contain ParseWithSyntax.");
-        var rawParameter = Expression.Parameter(typeof(string), "raw");
-        var syntaxCall = Expression.Call(method, rawParameter, Expression.Constant("benchmark"), Expression.Constant("fixed.md"),
-            Expression.Constant(null, typeof(string)), Expression.Constant(options), Expression.Constant(CancellationToken.None));
-        var withSyntax = Expression.Lambda<Func<string, object>>(Expression.Convert(syntaxCall, typeof(object)), rawParameter).Compile();
-        var wrapper = Expression.Parameter(typeof(object), "wrapper");
-        var syntaxFacts = Expression.Lambda<Func<object, MarkdownDocument>>(
-            Expression.Property(Expression.Convert(wrapper, method.ReturnType), "Facts"), wrapper).Compile();
         const string small = "# Heading\n\nParagraph with **bold**, &amp; and [link](/target).\n\n> quoted *text*\n\n```csharp\nx\n```\n";
         var fixtures = new[] { (Id: "small", Raw: small), (Id: "medium", Raw: string.Concat(Enumerable.Repeat(small, 80))) };
         var results = new List<object>();
         foreach (var (id, raw) in fixtures)
         {
-            var plain = parse(raw);
-            var syntax = withSyntax(raw);
-            RequireComplete(facts(plain));
-            RequireComplete(syntaxFacts(syntax));
-            var plainHash = FactsHash(facts(plain));
-            if (plainHash != FactsHash(syntaxFacts(syntax)))
+            var plain = Parse(raw);
+            var syntax = ParseSyntax(raw);
+            RequireComplete(plain);
+            RequireComplete(syntax.Facts);
+            var plainHash = FactsHash(plain);
+            if (plainHash != FactsHash(syntax.Facts))
                 throw new InvalidOperationException("Facts differ with retained syntax: " + id);
-            var root = method.ReturnType.GetProperty("Root")!.GetValue(syntax)
-                ?? throw new InvalidOperationException("A Complete syntax parse has no root.");
-            var nodes = ((IEnumerable)root.GetType().GetMethod("DescendantsAndSelf")!.Invoke(root, new object[] { CancellationToken.None })!).Cast<object>().Count();
+            var nodes = syntax.Root?.DescendantsAndSelf().Count()
+                ?? throw new InvalidOperationException("A complete syntax parse has no root.");
             var operations = id == "small" ? 200 : 5;
             results.Add(new
             {
@@ -86,27 +74,27 @@ internal static class SyntaxAndListBenchmarks
                 noSyntax = Measure(operations, () =>
                 {
                     for (var i = 0; i < operations; i++)
-                        sink = parse(raw);
+                        sink = Parse(raw);
                 }),
                 withSyntax = Measure(operations, () =>
                 {
                     for (var i = 0; i < operations; i++)
-                        sink = withSyntax(raw);
+                        sink = ParseSyntax(raw);
                 }),
-                retainedNoSyntax = Retained(raw, parse, facts),
-                retainedWithSyntax = Retained(raw, withSyntax, syntaxFacts)
+                retainedNoSyntax = Retained(raw, Parse, doc => doc),
+                retainedWithSyntax = Retained(raw, ParseSyntax, parsed => parsed.Facts)
             });
         }
         return results;
     }
 
-    private static object Lists(Func<string, object> parse, Func<object, MarkdownDocument> facts)
+    private static object Lists()
     {
         var complete = new List<object>();
         foreach (var count in new[] { 200, 400, 800 })
         {
             var raw = "- start\n" + string.Concat(Enumerable.Repeat("continuation\n", count));
-            var document = facts(parse(raw));
+            var document = Parse(raw);
             RequireComplete(document);
             complete.Add(new
             {
@@ -119,15 +107,15 @@ internal static class SyntaxAndListBenchmarks
                 {
                     for (var i = 0; i < 5; i++)
                     {
-                        var parsed = parse(raw);
-                        RequireComplete(facts(parsed));
+                        var parsed = Parse(raw);
+                        RequireComplete(parsed);
                         sink = parsed;
                     }
                 })
             });
         }
         var defaultBoundaryInput = "- start\n" + string.Concat(Enumerable.Repeat("continuation\n", 1600));
-        var boundary = facts(parse(defaultBoundaryInput));
+        var boundary = Parse(defaultBoundaryInput);
         return new
         {
             complete,
@@ -164,7 +152,7 @@ internal static class SyntaxAndListBenchmarks
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static object Retained(string raw, Func<string, object> parse, Func<object, MarkdownDocument> facts)
+    private static object Retained<T>(string raw, Func<string, T> parse, Func<T, MarkdownDocument> facts)
     {
         var before = GC.GetTotalMemory(true);
         var documents = Enumerable.Range(0, 32).Select(_ => parse(raw)).ToArray();

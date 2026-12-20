@@ -5,13 +5,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <SyntamarkAssembly Condition="'$(SyntamarkAssembly)' == ''">../../.local/comparison-benchmark-current/Syntamark.dll</SyntamarkAssembly>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(SyntamarkAnalysis)' == 'true'">
-    <DefineConstants>$(DefineConstants);SYNTAMARK_ANALYSIS</DefineConstants>
+  <PropertyGroup Condition="'$(SyntamarkV3)' != ''">
+    <DefineConstants>$(DefineConstants);SYNTAMARK_V3</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="Syntamark" HintPath="$(SyntamarkAssembly)" />
+    <ProjectReference Include="../../src/Syntamark/Syntamark.csproj" />
+    <Reference Include="Syntamark.V3" HintPath="$(SyntamarkV3)" Aliases="v3" Condition="'$(SyntamarkV3)' != ''" />
     <PackageReference Include="Markdig" Version="[1.5.1]" />
     <PackageReference Include="Microsoft.CodeAnalysis.Common" Version="[4.14.0]" />
   </ItemGroup>

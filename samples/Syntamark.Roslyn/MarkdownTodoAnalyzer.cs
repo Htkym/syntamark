@@ -6,11 +6,9 @@ using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
-using Syntamark.Compilation;
 
 namespace Syntamark.Samples;
 
-/// <summary>A source-package/compiler-host canary, not a production lint ruleset.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class MarkdownTodoAnalyzer : DiagnosticAnalyzer
 {
@@ -37,7 +35,6 @@ public sealed class MarkdownTodoAnalyzer : DiagnosticAnalyzer
     {
         if (!context.AdditionalFile.Path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
             return;
-        // This exact snapshot owns both parsing and Roslyn's zero-based line calculation.
         var snapshot = context.AdditionalFile.GetText(context.CancellationToken);
         if (snapshot is null)
         {
@@ -52,30 +49,29 @@ public sealed class MarkdownTodoAnalyzer : DiagnosticAnalyzer
         if (context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.SyntamarkMaxOutputItems", out var outputOption)
             && int.TryParse(outputOption, NumberStyles.None, CultureInfo.InvariantCulture, out var configuredOutput) && configuredOutput > 0)
             output = configuredOutput;
-        var rawText = snapshot.ToString();
-        const string legacyProfile = "lithosharp-markdown/1";
+        const string documentationProfile = MarkdownProfile.Documentation;
         string selectedProfile;
         var syntaxState = "not-requested";
         var syntaxNodes = 0;
         var htmlNodes = 0;
         var syntaxRootSpan = "unknown";
         var headingSpans = new List<string>();
-        const MdAnalysisParts requested = MdAnalysisParts.FrontMatter | MdAnalysisParts.Headings | MdAnalysisParts.Links | MdAnalysisParts.Syntax;
-        var parsed = MdParser.Analyze(rawText, requested, "roslyn-sample", context.AdditionalFile.Path,
-            sourceVersion: null, new MdOptions(maxScanUnits: scan, maxOutputItems: output, profileId: "commonmark/0.31.2"), context.CancellationToken);
+        const MarkdownAnalysisParts requested = MarkdownAnalysisParts.FrontMatter | MarkdownAnalysisParts.Headings | MarkdownAnalysisParts.Links | MarkdownAnalysisParts.Syntax;
+        var parsed = MarkdownParser.Analyze(snapshot.Length, index => snapshot[index], requested, "roslyn-sample", context.AdditionalFile.Path,
+            sourceVersion: null, new MarkdownParseOptions(maxScanUnits: scan, maxOutputItems: output, profileId: "commonmark/0.31.2"), context.CancellationToken);
         var facts = parsed;
         selectedProfile = facts.ProfileId;
-        var recognizedHeadings = new HashSet<MdRawRange>();
-        if (parsed.GetAvailability(MdAnalysisParts.Syntax) == MdAnalysisAvailability.Complete && parsed.Root is { } root)
+        var recognizedHeadings = new HashSet<SourceSpan>();
+        if (parsed.GetAvailability(MarkdownAnalysisParts.Syntax) == MarkdownAnalysisAvailability.Complete && parsed.Root is { } root)
         {
             syntaxState = root.Kind.ToString();
             syntaxRootSpan = FormatRange(root.RawSpan);
             foreach (var node in root.DescendantsAndSelf(context.CancellationToken))
             {
                 syntaxNodes++;
-                if (node.Kind is MdSyntaxKind.HtmlBlock or MdSyntaxKind.HtmlInline)
+                if (node.Kind is MarkdownSyntaxKind.HtmlBlock or MarkdownSyntaxKind.HtmlInline)
                     htmlNodes++;
-                if (node.Kind == MdSyntaxKind.Heading && node.RawSpan.HasValue)
+                if (node.Kind == MarkdownSyntaxKind.Heading && node.RawSpan.HasValue)
                 {
                     recognizedHeadings.Add(node.RawSpan.Value);
                     headingSpans.Add(FormatRange(node.RawSpan));
@@ -84,24 +80,23 @@ public sealed class MarkdownTodoAnalyzer : DiagnosticAnalyzer
         }
         else
             syntaxState = "unavailable";
-        var headings = facts.GetAvailability(MdAnalysisParts.Headings) == MdAnalysisAvailability.Complete && facts.Headings is { } availableHeadings
-            ? availableHeadings.Where(heading => recognizedHeadings.Contains(heading.RawSpan)) : Enumerable.Empty<MdHeading>();
-        // A second profile is intentional: YAML belongs to the separate native YAML probe, not CommonMark.
-        var yamlProbe = MdParser.Parse(rawText, "roslyn-yaml-probe", context.AdditionalFile.Path,
-            sourceVersion: null, new MdOptions(maxScanUnits: scan, maxOutputItems: output, profileId: legacyProfile), context.CancellationToken);
+        var headings = facts.GetAvailability(MarkdownAnalysisParts.Headings) == MarkdownAnalysisAvailability.Complete && facts.Headings is { } availableHeadings
+            ? availableHeadings.Where(heading => recognizedHeadings.Contains(heading.RawSpan)) : Enumerable.Empty<MarkdownHeading>();
+        var yamlProbe = MarkdownParser.Analyze(snapshot.Length, index => snapshot[index], MarkdownAnalysisParts.FrontMatter, "roslyn-yaml-probe", context.AdditionalFile.Path,
+            sourceVersion: null, new MarkdownParseOptions(maxScanUnits: scan, maxOutputItems: output, profileId: documentationProfile), context.CancellationToken);
         var standardFrontMatter = facts.FrontMatter?.State.ToString() ?? "Unknown";
-        IReadOnlyList<MdLink> links = facts.GetAvailability(MdAnalysisParts.Links) == MdAnalysisAvailability.Complete && facts.Links is { } availableLinks
-            ? availableLinks : Array.Empty<MdLink>();
-        var yaml = MdYamlParser.Parse("title: canary", cancellationToken: context.CancellationToken).ProfileId;
+        IReadOnlyList<MarkdownLink> links = facts.GetAvailability(MarkdownAnalysisParts.Links) == MarkdownAnalysisAvailability.Complete && facts.Links is { } availableLinks
+            ? availableLinks : Array.Empty<MarkdownLink>();
+        var yaml = YamlParser.Parse("title: canary", cancellationToken: context.CancellationToken).ProfileId;
         var properties = ImmutableDictionary<string, string?>.Empty
             .Add("parserVersion", facts.ParserVersion).Add("yamlProfileId", yaml).Add("status", facts.Status.ToString())
             .Add("profileId", selectedProfile).Add("syntaxState", syntaxState)
             .Add("syntaxNodes", syntaxNodes.ToString(CultureInfo.InvariantCulture)).Add("htmlSyntaxNodes", htmlNodes.ToString(CultureInfo.InvariantCulture))
             .Add("syntaxRootSpan", syntaxRootSpan).Add("syntaxHeadingSpans", string.Join(";", headingSpans))
-            .Add("yamlProbeProfileId", legacyProfile).Add("yamlProbeState", yamlProbe.FrontMatter.State.ToString())
+            .Add("yamlProbeProfileId", documentationProfile).Add("yamlProbeState", yamlProbe.Document.FrontMatter.State.ToString())
             .Add("yamlProbeStatus", yamlProbe.Status.ToString()).Add("standardFrontMatterState", standardFrontMatter)
-            .Add("linkTargets", string.Join(";", links.Where(link => link.Resolution != MdLinkResolution.UnresolvedReference).Select(link => link.Target)))
-            .Add("parserReferences", string.Join(";", typeof(MdParser).Assembly.GetReferencedAssemblies().Select(reference => reference.Name)))
+            .Add("linkTargets", string.Join(";", links.Where(link => link.Resolution != MarkdownLinkResolution.UnresolvedReference).Select(link => link.Target)))
+            .Add("parserReferences", string.Join(";", typeof(MarkdownParser).Assembly.GetReferencedAssemblies().Select(reference => reference.Name)))
             .Add("emptyTargetSpans", string.Join(";", links.Where(link => link.Target == "")
                 .Select(link => link.TargetRawSpan.HasValue
                     ? link.TargetRawSpan.Value.Start.ToString(CultureInfo.InvariantCulture) + ":" + link.TargetRawSpan.Value.Length.ToString(CultureInfo.InvariantCulture)
@@ -110,35 +105,33 @@ public sealed class MarkdownTodoAnalyzer : DiagnosticAnalyzer
             .Add("analysisSchemaVersion", parsed.AnalysisSchemaVersion.ToString(CultureInfo.InvariantCulture))
             .Add("analysisHash", parsed.AnalysisHash).Add("analysisOptionsHash", facts.OptionsHash)
             .Add("analysisContractVersion", facts.ContractVersion)
-            .Add("analysisFrontMatterAvailability", parsed.GetAvailability(MdAnalysisParts.FrontMatter).ToString())
-            .Add("analysisHeadingsAvailability", parsed.GetAvailability(MdAnalysisParts.Headings).ToString())
-            .Add("analysisSectionsAvailability", parsed.GetAvailability(MdAnalysisParts.Sections).ToString())
-            .Add("analysisLinksAvailability", parsed.GetAvailability(MdAnalysisParts.Links).ToString())
-            .Add("analysisFencesAvailability", parsed.GetAvailability(MdAnalysisParts.Fences).ToString())
-            .Add("analysisTextRegionsAvailability", parsed.GetAvailability(MdAnalysisParts.TextRegions).ToString())
-            .Add("analysisSyntaxAvailability", parsed.GetAvailability(MdAnalysisParts.Syntax).ToString());
+            .Add("analysisFrontMatterAvailability", parsed.GetAvailability(MarkdownAnalysisParts.FrontMatter).ToString())
+            .Add("analysisHeadingsAvailability", parsed.GetAvailability(MarkdownAnalysisParts.Headings).ToString())
+            .Add("analysisSectionsAvailability", parsed.GetAvailability(MarkdownAnalysisParts.Sections).ToString())
+            .Add("analysisLinksAvailability", parsed.GetAvailability(MarkdownAnalysisParts.Links).ToString())
+            .Add("analysisFencesAvailability", parsed.GetAvailability(MarkdownAnalysisParts.Fences).ToString())
+            .Add("analysisTextRegionsAvailability", parsed.GetAvailability(MarkdownAnalysisParts.TextRegions).ToString())
+            .Add("analysisSyntaxAvailability", parsed.GetAvailability(MarkdownAnalysisParts.Syntax).ToString());
         context.ReportDiagnostic(Diagnostic.Create(Identity, Location.None, properties,
-            facts.Status, yaml, facts.ParserVersion, selectedProfile, syntaxState, syntaxNodes, htmlNodes, yamlProbe.FrontMatter.State));
+            facts.Status, yaml, facts.ParserVersion, selectedProfile, syntaxState, syntaxNodes, htmlNodes, yamlProbe.Document.FrontMatter.State));
         foreach (var heading in headings)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (heading.Text.Text is not { } text || text.IndexOf("TODO", StringComparison.Ordinal) < 0)
                 continue;
-            var mapping = MdSourceMapping.Map(heading.Text, new MdRawRange(0, text.Length));
+            var mapping = heading.Text.Map(new SourceSpan(0, text.Length));
             var locations = new List<Location>();
             foreach (var raw in mapping.RawFragments)
             {
                 var span = new TextSpan(raw.Start, raw.Length);
                 locations.Add(Location.Create(context.AdditionalFile.Path, span, snapshot.Lines.GetLinePositionSpan(span)));
             }
-            // Unknown mapping has no invented precise location; token-covering spans support a warning, not an automatic edit.
             context.ReportDiagnostic(Diagnostic.Create(Todo, locations.FirstOrDefault() ?? Location.None,
                 locations.Skip(1), properties.Add("precision", mapping.Precision.ToString()), text));
         }
-        // No absence-based rule runs on Partial/Failed facts. There is no process/global document cache.
     }
 
-    private static string FormatRange(MdRawRange? span) => span.HasValue
+    private static string FormatRange(SourceSpan? span) => span.HasValue
         ? span.Value.Start.ToString(CultureInfo.InvariantCulture) + ":" + span.Value.Length.ToString(CultureInfo.InvariantCulture)
         : "unknown";
 }

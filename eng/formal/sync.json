@@ -1,14 +1,32 @@
 {
-  "sourceRevision": "f2627e4a6c3ff3f03086d1e840c612ae98be1b3e",
+  "sourceRevision": "f1c0dcc52593d7cb0edc8edfed46c160a0ab84ab",
+  "verification": "Local feature branch. Requires separate mainline confirmation after integration.",
+  "previousMainline": "41d47084b7bf20dccafce107601fecc272a04ca6",
+  "sdk": "11.0.100",
+  "csCheck": "5.0.2",
+  "formal": {
+    "passed": 52,
+    "failed": 0,
+    "skipped": 0
+  },
+  "suites": {
+    "passed": 1476,
+    "failed": 0,
+    "skipped": 0
+  },
   "objects": {
-    "src/Syntamark/Portable": "781f0eaed3fc101799960ec022819016e236485d",
-    "docs/safety.md": "3abbdf0582cb7c5afe02e0f32f589f9842f77f57",
-    "global.json": "568ee5c91401cfc126595155c98277b177329594",
+    "src/Syntamark": "d95a6efffe452589fc8417fcf6d8e7db625623c4",
+    "docs/safety.md": "bbc20ddfa3cc532305c645d047e960e13a25e422",
+    "global.json": "269797b2bbf6a2a4ec2a1598579db3d80eee7c2b",
     "Directory.Build.props": "ef30254358686ca946820740c70c1db7188ae6c4",
-    "eng/Verify-Formal.ps1": "bb51de78c3570ae9997865bf509f9c3d297cb054",
-    "eng/formal/NuGet.Config": "a3f3aea61c8f0a0b796eb417dc4ed9a056934afb",
-    "tests/Syntamark.Safety": "47d218c9cde0080ef8747f057bce1d7b9d357485",
-    ".github/workflows/component.yml": "ce4f141c17e1cd5ea59ff8461695484c96483243",
-    ".agents/skills/verify-markdown-resource-limits/SKILL.md": "0d26625b7af9624519b09f74e11f0e75c8943d6d"
+    "eng/Verify-Formal.ps1": "c5dd0ac7d9905dbc76fada0f31224ddcbf45439e",
+    "tests/Syntamark.Safety": "61d004759e6f23d8bc8da5b38a187d4b35d8f258",
+    "tests/Syntamark.Conformance": "3e3e4f18044f6e2f140dc4a44ce1d03ddbbe844d",
+    "tests/SourceAssertions.cs": "ac265212fd61033fb0349aaf550118ea7b7709cf",
+    "tests/CommonMarkExample.cs": "2f2062ea0ce06beb15173200c96d40b9cd9a341f",
+    "tests/Fixtures/CommonMark/0.31.2": "307aa84561297c5664ec6c331c6808d6a6f02465",
+    "tests/Directory.Build.props": "babb58c7d63bad5d00cbc1e087b2534c5c8a327e",
+    ".github/workflows/component.yml": "bf88c69176c9d72a17ba572930feeffeda4147bd",
+    ".agents/skills/verify-markdown-resource-limits/SKILL.md": "0467b146151693c0374707bc0561a7d884c7122f"
   }
 }

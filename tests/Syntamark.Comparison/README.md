@@ -1,20 +1,18 @@
-# Markdig との共通 facts 比較
+# Syntamark 4 と Markdig の出力を比較する
 
-Markdig 1.5.1 をこのテスト project だけで使う。製品の依存や backend は変えない。
+このテストでは見出しやリンクから取得した値と、その値が原文のどこにあるかを比較します。CommonMark への適合性は [固定した仕様例](../Fixtures/CommonMark/0.31.2/README.md) の期待値で判定します。
 
-リポジトリのルートで実行する。.NET 11 で動かす場合は `--framework net11.0` を指定する。
+リポジトリのルートから次のコマンドを実行すると、.NET 10 と .NET 11 の両方で比較テストが動きます。
 
 ```powershell
-dotnet restore tests/Syntamark.Comparison --locked-mode
-dotnet run --project tests/Syntamark.Comparison -c Release --framework net10.0 --no-restore -- --output .local/comparison/current.json
+dotnet test --project tests/Syntamark.Comparison -c Release
 ```
 
-`headings-and-resolved-links/1` は、見出しの level/decoded text/raw span と、解決済みリンク・画像の label/target/title/raw span/target span を文書順に比べる。独立に選んだ原文 token と decoded 値を期待値にする。参照定義は link use と分け、target span は定義側を指す。slug、section、code block、prose、診断、任意 substring の mapping は共通出力に含めない。
+Syntamark は既定の CommonMark プロファイルを使います。Markdig 1.5.1 では `UsePreciseSourceLocation()` を有効にします。
 
-Markdig は `UsePreciseSourceLocation()` のみを有効にする。Syntamark は既存の `lithosharp-markdown/1` を使う。共有する入力は両 profile の共通部分であり、この比較から純粋 CommonMark 全体の準拠や処理量の同等性は判断できない。
+- 見出し、リンク、画像の 5 つの入力で、両パーサーが返す値と原文の UTF-16 範囲を照合します。参照リンクの宛先は定義側の位置と照合します。
+- 空の宛先では `[x]()` と `[y](<>)` の内容が始まる位置を調べます。Syntamark は長さ 0 の範囲を返します。Markdig では位置が不明な場合と、山括弧を含む範囲を返す場合があります。
+- `&amp;` では Syntamark の `Map` が原文の 5 文字を指すことと、Markdig が変換前後の文字列を保持することを確認します。
+- CommonMark 0.31.2 の公式 652 例では Syntamark の公開構文木を HTML に変換し、仕様の期待値と照合します。Markdig と HTML が異なる例の番号はテストの出力に残ります。
 
-Markdig の end は inclusive なので `length = end - start + 1` に変換する。`SourceSpan.Empty` `(0,-1)` は位置不明として null にし、それ以外の `(start,start-1)` は既知の 0 幅として保持する。`UrlSpan` の lexical token が `<>` を含む例は、内容だけの Syntamark `TargetRawSpan` と意味が異なるため、別の empty destination probe で実値を出す。比較 adapter は marker を推測で除去しない。
-
-共通5入力は不一致なら exit 1。empty destination probe は値と両実装の実位置を報告し、共通 subset の成功数には加えない。entity probe は Syntamark の `Map` と Markdig の `Original`/`Transcoded` を別の観測として確認する。後者を任意範囲 mapping と同一視しない。
-
-出力には入力 checksum、profile、options hash、parser stamp、Markdig の実ロード identity と commit、runtime/OS を残す。`--output` を省略すると JSON を標準出力へ出す。性能は測定しない。
+処理時間とメモリ使用量の測定手順は [比較ベンチマーク](../../benchmarks/Syntamark.Comparison/README.md) にあります。

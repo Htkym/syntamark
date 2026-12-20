@@ -1,37 +1,40 @@
-# Verify Markdown resource limits
+# Verify resource limits in Syntamark 4
 
-[日本語](formal-verification.ja.md)
+English | [日本語](formal-verification.ja.md)
 
-An input larger than the UTF-16 limit must return `Failed` with reason `input`. A parse that would exceed a work limit must return `Partial` with a diagnostic for that resource and incomplete raw coverage. A session must enforce the same limits when an edit reuses a cached paragraph. A missing stop can make callers trust facts they should treat as incomplete. [Resource limits and cancellation](safety.md)
-
-## Run from the repository root
-
-Install PowerShell 7. As in CI, install the .NET 10 SDK and a .NET 11 SDK that satisfies `global.json` in the same .NET installation. The `dotnet` command needs local access to the runtimes, targeting packs and apphost packs required to build and run `net10.0` and `net11.0`. Run the same command on Windows, Linux or macOS.
+Run from the repository root with PowerShell 7 and both the .NET 10 and .NET 11 SDKs and runtimes. Check that `dotnet --version` selects the SDK in `global.json`.
 
 ```powershell
 pwsh -NoProfile -File eng/Verify-Formal.ps1
+dotnet test --project tests/Syntamark.Conformance -c Release
 ```
 
-The command performs a locked restore using the repository's NuGet configuration with no package feeds and runs the Safety executable on `net10.0` and `net11.0`. It has five minutes total and reports failure with a nonzero exit code. The `component.yml` verification matrix uses it on push and pull requests. Check the status for your PR separately from a local result.
+The first command restores the locked Safety project and runs its xUnit v3 tests with Microsoft.Testing.Platform. The script allows five minutes for both runtimes combined. The second command also checks coordinates and syntax containment. Use `dotnet test -c Release` for all five suites.
 
-## Recorded 3.0.0 candidate result
+The [limits and stop reasons](safety.md) form the public contract. The five-project run already includes the 52 Safety cases across both runtimes.
 
-The accepted SM-07 review (A10) confirmed that the local Windows check passed on both target frameworks, failed on both after removing the scan charge from `MdParagraphReuse.TryParse`, and passed again after restoration. At a limit of 1,579 scan units, the mutation let the edited session report `Complete` while a fresh parse reported `Partial` with a `resource/scan` diagnostic. The restored source and both assemblies matched their clean hashes. The check found no counterexample in unmodified code within the tested corpus. Hosted CI and POSIX execution were still pending in the review. [Mutation record](../eng/formal/sm07-mutation.json)
+## Bounded checks
 
-## What the check exercises
+[ResourceLimitTests](../tests/Syntamark.Safety/ResourceLimitTests.cs) uses both `commonmark/0.31.2` and `syntamark/4`. It checks 26 cases per runtime.
 
-The harness compiles the Portable C# source directly and runs it in all three supported Markdown profiles. It reuses the option, input, work-budget, cancellation and adversarial checks from `Syntamark.Safety`. The existing xorshift32 generator resets seed `0x534d3038` per profile and generates 32 strings of 128 UTF-16 code units each. The longest fixed scan fixture is 4,102 code units.
+| Cases | What the test observes |
+| ---: | --- |
+| 2 | Nonpositive limits fail. Input budgets count original UTF-16 units, including a surrogate pair and CRLF. |
+| 18 | For each grammar and output selection, test just below, at and just above the completion threshold for depth, output and scan budgets. |
+| 2 | Cancellation before parsing and during a chunk read preserves the supplied token. A fresh request still works. |
+| 2 | Nine inputs per profile cover reference labels, brackets, destinations, backticks, HTML and containers. A 64-unit scan budget stops each. |
+| 2 | CsCheck generates 32 strings of 128 units per profile. Public fact ranges stay within the input and linear fragments match their source. |
 
-The session check tests an edit to the middle of three paragraphs, with LF, CRLF or CR line endings, an ASCII or emoji-containing prefix, and a shrinking or growing edit. It covers 12 combinations per profile in full-syntax and selected-text-regions sessions. It compares the status, diagnostics, raw coverage and text hash to a fresh parse of the edited text using the same options. The maximum input is 64 UTF-16 code units, with bounds of 4,096 scan units, 512 output items and nesting depth 200. The check tests both sides of each measured scan and output threshold and the threshold itself. It also checks input rejection after growth and confirms that a generous budget permits real reuse and rebasing. A pass applies to this corpus and these options. [Checked functions and sync revision](../.agents/skills/verify-markdown-resource-limits/SKILL.md)
+The threshold search uses `AllFacts`, `All` and `Headings | Links`. It assumes monotone completion for the fixed examples. The search upper bounds are 200 levels, 1,024 output items and 16,777,216 scan units. A stop must identify its reason and report incomplete raw coverage. Surviving headings must agree with the completed parse.
 
-## Follow up on a result
+The [coordinate property](../tests/Syntamark.Conformance/CoordinateTests.cs) checks 10,000 inputs per runtime with and without normalization. It uses independent UTF-8 counts, rune enumeration and line splits. The [container property](../tests/Syntamark.Conformance/ContainerTests.cs) checks 10,000 fragment combinations against the original length and parent spans.
 
-A session failure reports the initial text, replacement, profile, parse mode, limits and the two outcomes. Replay the input and edit to check whether the checker describes a valid execution. If a fresh parse stops and the session completes under the same budget, preserve the report and ask the initiating agent for a product and release decision. Handle the product fix in its own PR. If a restore, build, runtime or timeout prevents the checks from running, record the specific blocker.
+These checks cover finite inputs. They do not prove universal termination, a memory ceiling, fixed cancellation latency or an elapsed-time bound for arbitrary documents. See [the API contract](safety.md).
 
-When changing the checker, run the clean check, temporarily remove the scan charge in `MdParagraphReuse.TryParse` in a scratch copy, and run the same command again. Confirm the property failure, restore the original file bytes and run the restored control. Use the project skill's procedure to record the checksum and obtain an independent `no-comments` review for code changes. [SM-07 mutation record](../eng/formal/sm07-mutation.json)
+## Interpret and reproduce a failure
 
-## Maintain the check
+The [v4 control record](../eng/formal/v4-mutation.json) contains local results for the parser and test trees identified there. In a disposable copy, replacing the configured nesting limit with a fixed 200 fails six cases per runtime. Restoring the original bytes recovers all 52 cases.
 
-Run the project skill when changing covered code. Run `/maintain-formal-verification-skill` after a merged change that skipped verification, after an SDK or TFM upgrade, and before issuing an official pair through `component.yml`. The project skill includes the maintenance steps and can be used on its own. After a squash merge, use the skill to find a sync revision in the history of an up-to-date `origin/main`. The commit's tracked Git objects must match every entry in the sync record. Record `blocked` if no commit matches.
+For CsCheck, set `CsCheck_Seed` in a temporary shell to replay the minimized example. Run the matching project with `-- --filter-method Class.Method`. Remove the variable after replay. Retain an input that demonstrates a defect in a focused regression test.
 
-Record `in sync`, `updated`, `bug` or `blocked`. Advance the sync revision only when the evidence supports it. If covered files changed after synchronization, require `in sync` or `updated` before issuing the pair. Stop issuance for a `bug` and get the user decision through the initiating agent. Merge verification updates before issuance and keep them in a PR separate from any product fix. Include the verification command in future Herdr checks for units that edit covered files. [Project verification skill](../.agents/skills/verify-markdown-resource-limits/SKILL.md)
+The [verification instructions](../.agents/skills/verify-markdown-resource-limits/SKILL.md) describe mutation checks and recovering a squash merge from [the object inventory](../eng/formal/sync.json). Local runs and hosted CI have separate evidence.

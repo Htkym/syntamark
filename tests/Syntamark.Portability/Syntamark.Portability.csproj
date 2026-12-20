@@ -1,12 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType><TargetFrameworks>net10.0;net11.0</TargetFrameworks>
-    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><IsPackable>false</IsPackable>
-  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Syntamark/Syntamark.csproj" />
-    <None Include="../LithoSharp.Tests/Fixtures/MarkdigBaseline/body-basics.md" Link="Fixtures/body-basics.md" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="Fixtures/facts-baseline-6120fc0.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../CommonMarkExample.cs" />
+    <Compile Include="../Syntamark.Conformance/SyntaxHtml.cs" Link="SyntaxHtml.cs" />
+    <None Include="../Fixtures/CommonMark/0.31.2/spec.json" Link="Fixtures/spec.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Fixtures/body-basics.md" Link="Fixtures/body-basics.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Fixtures/Yaml/**/*" Link="Fixtures/Yaml/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="CopyPortableMarkdownComponent" BeforeTargets="CopyFilesToOutputDirectory">

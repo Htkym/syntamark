@@ -1,164 +1,77 @@
 name: Markdown component
-run-name: ${{ github.event_name == 'workflow_dispatch' && format('Formal Markdown pair {0}', inputs.component_version) || 'Markdown component verification' }}
+
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      component_version:
-        description: Fresh immutable 1.0.0, 1.0.1, 1.1.0, 1.2.0, 2.0.0, 2.0.0-preview.N, 3.0.0 or 3.0.0-preview.N
-        required: true
-        type: string
-env:
-  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
 permissions:
   contents: read
-  actions: read
-concurrency:
-  group: component-${{ inputs.component_version || github.run_id }}
-  cancel-in-progress: false
+
 jobs:
   verify:
-    name: ${{ matrix.os == 'ubuntu-latest' && 'verify' || format('verify ({0})', matrix.os) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 0
-      - name: Require reviewed main and its normal CI
-        if: github.event_name == 'workflow_dispatch'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./eng/Test-MainRelease.ps1 -CiWorkflow component.yml
+          persist-credentials: false
       - uses: actions/setup-dotnet@v6.0.0
         with:
           dotnet-version: |
             10.0.x
             11.0.x
+      - name: Restore locked dependencies
+        run: dotnet restore Syntamark.slnx --locked-mode
       - name: Verify Markdown resource limits
-        if: github.event_name == 'push' || github.event_name == 'pull_request'
         timeout-minutes: 5
         shell: pwsh
-        run: pwsh -NoProfile -File eng/Verify-Formal.ps1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: 22
-          package-manager-cache: false
-      - name: Verify release version and pair guards
-        env:
-          SYNTAMARK_TEST_ROOT: ${{ runner.temp }}/syntamark-pair-checks
-        run: node --test eng/markdown/New-ArtifactPair.test.mjs
-      - name: Locate the tested private pair
-        id: tested-pair
+        run: ./eng/Verify-Formal.ps1
+      - name: Test both target runtimes
+        shell: bash
+        run: |
+          mkdir -p .local
+          dotnet test -c Release --no-restore | tee .local/tests.log
+      - name: Check formatting
+        run: |
+          dotnet format style src/Syntamark/Syntamark.csproj --no-restore --diagnostics IDE2001 --verify-no-changes
+          dotnet format whitespace src/Syntamark/Syntamark.csproj --no-restore --verify-no-changes
+      - name: Run the prose sample and build benchmarks
+        run: |
+          dotnet restore samples/Syntamark.Prose --locked-mode
+          dotnet run --project samples/Syntamark.Prose -c Release --no-restore > .local/prose.log
+          for project in benchmarks/Syntamark.Benchmarks benchmarks/Syntamark.Comparison; do
+            dotnet restore "$project" --locked-mode
+            dotnet build "$project" -c Release --no-restore
+          done
+      - name: Pack Syntamark
+        run: dotnet pack src/Syntamark -c Release --no-restore -p:RepositoryCommit="$GITHUB_SHA" -o .local/feed
+      - name: Run package consumers and the Roslyn compiler host
         shell: pwsh
         run: |
-          $receipts = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'syntamark-pair-checks') -Filter private-pair-receipt.json -File -Recurse)
-          if ($receipts.Count -ne 1) { throw 'Expected exactly one private artifact-test receipt.' }
-          $receipt = Get-Content -LiteralPath $receipts[0].FullName -Raw | ConvertFrom-Json
-          "stage=$($receipt.stage)" >> $env:GITHUB_OUTPUT
-      - name: Save the private integration pair
-        if: github.event_name != 'workflow_dispatch' && matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@v7.0.2
+          $packages = @(Get-ChildItem -LiteralPath .local/feed -File -Filter '*.nupkg')
+          if ($packages.Count -ne 1) { throw 'Expected one Syntamark package.' }
+          ./eng/markdown/Verify-Package.ps1 -Package $packages[0].FullName -ExpectedCommit $env:GITHUB_SHA
+          $version = ([xml](Get-Content src/Syntamark/Syntamark.csproj -Raw)).Project.PropertyGroup.Version
+          ./tests/Syntamark.Roslyn.Integration/Verify.ps1 -CandidateVersion $version -CandidateFeed $packages[0].DirectoryName
+      - uses: actions/upload-artifact@v7.0.2
         with:
-          name: syntamark-private-pair-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/syntamark-pair-checks/*/private-pair/feed/*.nupkg
-            ${{ runner.temp }}/syntamark-pair-checks/*/private-pair/pair-manifest.json
-            ${{ runner.temp }}/syntamark-pair-checks/*/private-pair-receipt.json
+          name: syntamark-${{ github.sha }}
+          overwrite: true
+          path: .local/feed/*.nupkg
+          include-hidden-files: true
           if-no-files-found: error
-      - uses: ./.github/actions/verify-portability
-        with:
-          pair-stage: ${{ steps.tested-pair.outputs.stage }}
-      - name: Save verification evidence
+      - name: Save verification results
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: ${{ matrix.os == 'ubuntu-latest' && format('syntamark-verification-{0}', github.run_id) || format('syntamark-verification-{0}-{1}', github.run_id, matrix.os) }}
+          name: syntamark-verification-${{ github.run_id }}
+          overwrite: true
           path: |
-            .local/commonmark/
-            .local/commonmark-standard/
-            .local/commonmark-comparison/
-            .local/comparison/
-            .local/roslyn-canary/
-            .local/safety-*.log
+            .local/tests.log
             .local/prose.log
-            ${{ runner.temp }}/syntamark-pair-checks/*/private-pair/restored-verification.json
+            .local/roslyn-canary/**/*.jsonl
+            .local/roslyn-canary/**/*.sarif
           include-hidden-files: true
           if-no-files-found: warn
-      - name: Refuse repeated formal issuance
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMPONENT_VERSION: ${{ inputs.component_version }}
-        run: |
-          gh api --method GET --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/workflows/component.yml/runs" -f branch=main -f event=workflow_dispatch -f per_page=100 > previous-runs.json
-          node --input-type=module <<'JS'
-          import assert from 'node:assert/strict';
-          import fs from 'node:fs';
-          const version = process.env.COMPONENT_VERSION;
-          assert(version && version.match(/(?:1\.0\.[01]|1\.[12]\.0|[23]\.0\.0(?:-preview\.[1-9][0-9]*)?)/)?.[0] === version, 'Select a fresh supported version');
-          assert.equal(process.env.GITHUB_RUN_ATTEMPT, '1', 'Formal pairs cannot be regenerated by a rerun');
-          const title = 'Formal Markdown pair ' + version;
-          const prior = JSON.parse(fs.readFileSync('previous-runs.json')).flatMap(page => page.workflow_runs);
-          assert(!prior.some(run => BigInt(run.id) < BigInt(process.env.GITHUB_RUN_ID) && run.event === 'workflow_dispatch' && run.head_branch === 'main' && run.path === '.github/workflows/component.yml' && run.display_title === title), 'A formal issuance attempt already exists; preserve it for review');
-          JS
-      - name: Prepare formal pair
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          COMPONENT_VERSION: ${{ inputs.component_version }}
-        run: node eng/markdown/New-ArtifactPair.mjs prepare "$GITHUB_SHA" "$COMPONENT_VERSION" "$RUNNER_TEMP/markdown-pair"
-      - name: Pack formal pair
-        if: github.event_name == 'workflow_dispatch'
-        run: |
-          dotnet restore "$RUNNER_TEMP/markdown-pair/runtime/runtime.csproj" --configfile "$RUNNER_TEMP/markdown-pair/NuGet.Config" --packages "$RUNNER_TEMP/markdown-pair/packages"
-          dotnet restore "$RUNNER_TEMP/markdown-pair/source/source.csproj" --configfile "$RUNNER_TEMP/markdown-pair/NuGet.Config" --packages "$RUNNER_TEMP/markdown-pair/packages"
-          node eng/markdown/New-ArtifactPair.mjs check-stage "$RUNNER_TEMP/markdown-pair"
-          dotnet pack "$RUNNER_TEMP/markdown-pair/runtime/runtime.csproj" -c Release --no-restore -o "$RUNNER_TEMP/markdown-pair/feed"
-          dotnet pack "$RUNNER_TEMP/markdown-pair/source/source.csproj" -c Release --no-restore -o "$RUNNER_TEMP/markdown-pair/feed"
-          node eng/markdown/New-ArtifactPair.mjs seal "$RUNNER_TEMP/markdown-pair"
-      - name: Verify the restored formal pair
-        if: github.event_name == 'workflow_dispatch'
-        shell: pwsh
-        run: ./eng/markdown/Verify-ArtifactPair.ps1 -Stage (Join-Path $env:RUNNER_TEMP 'markdown-pair')
-      - uses: actions/upload-artifact@v7.0.2
-        if: github.event_name == 'workflow_dispatch'
-        with:
-          name: main-markdown-pair-${{ inputs.component_version }}-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/markdown-pair/feed/*.nupkg
-            ${{ runner.temp }}/markdown-pair/pair-manifest.json
-            ${{ runner.temp }}/markdown-pair/restored-verification.json
-          if-no-files-found: error
-  sdk10:
-    if: github.event_name != 'workflow_dispatch'
-    needs: verify
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-dotnet@v6.0.0
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet10
-        with:
-          dotnet-version: 10.0.x
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: 22
-          package-manager-cache: false
-      - name: Retrieve the private pair from this run
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run download "$GITHUB_RUN_ID" --name "syntamark-private-pair-$GITHUB_RUN_ID" --dir "$RUNNER_TEMP/sdk10-pair"
-      - uses: ./.github/actions/verify-sdk10
-        with:
-          pair-root: ${{ runner.temp }}/sdk10-pair
-          dotnet-root: ${{ runner.temp }}/dotnet10
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: syntamark-sdk10-${{ github.run_id }}
-          path: ${{ runner.temp }}/sdk10-pair/**/sdk10-verification.json
-          if-no-files-found: error

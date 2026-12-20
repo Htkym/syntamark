@@ -1,6 +1,6 @@
 param(
-    [string]$Runner = (Join-Path $PSScriptRoot 'bin/Release/net10.0/Syntamark.Comparison.dll'),
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'results/current')
+    [string]$Runner = (Join-Path $PSScriptRoot 'bin/Release/net11.0/Syntamark.Comparison.dll'),
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../.local/comparison/common')
 )
 $ErrorActionPreference = 'Stop'
 $env:DOTNET_TieredCompilation = '0'

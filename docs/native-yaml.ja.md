@@ -1,8 +1,16 @@
-# ネイティブ YAML を解析する
+# Syntamark 4 で YAML ファイルと Markdown のフロントマターを解析する
 
-[English](native-yaml.md) | [日本語](native-yaml.ja.md)
+[English](native-yaml.md) | 日本語
 
-`YamlParser` は YamlDotNet に依存せず、単一文書用の構文プロファイル `native-yaml/1` を提供します。実行時 API は `Syntamark` にあります。`Syntamark.Source` には同じ実装が内部型の `MdYamlParser` と関連型として含まれます。この API は構文とスカラーの意味を解析します。C# オブジェクトの生成や、利用側のコンテンツスキーマに基づく検証は行いません。
+`YamlParser` は単一文書向けの `native-yaml/1` を実装しています。アプリとアナライザーで同じ `Syntamark` パッケージを使えます。YamlDotNet への依存はありません。構文とスカラーの意味を解析し、C# オブジェクトの生成やスキーマの検証は利用側で行います。
+
+| 入力 | 呼び出し | 位置の基準 |
+| --- | --- | --- |
+| YAML 文字列 | `YamlParser.Parse` | 文字列の先頭 |
+| UTF-8 ファイル | `YamlParser.ParseUtf8` | BOM を含めて復号した UTF-16 文字列の先頭 |
+| Markdown のヘッダー | `MarkdownParser.Analyze` に `FrontMatter` と `MarkdownProfile.Documentation` を指定 | Markdown 文書全体の先頭 |
+
+## マッピングの値を読む
 
 ```csharp
 using System;
@@ -16,11 +24,17 @@ if (yaml.Status == MarkdownParseStatus.Complete && yaml.Root is { Kind: Markdown
 }
 ```
 
+この例は `title: Scalar`、`tags: Sequence`、`enabled: Scalar` を原文の順に出力します。
+
 ## 対応する構文
 
-ブロック形式とフロー形式のマッピング・シーケンス、入れ子、空のコレクション、引用符のないスカラー、単一引用符・二重引用符付きのスカラー、引用内のエスケープに対応します。リテラル形式・折りたたみ形式のブロックスカラーでは、インデントと末尾の改行を制御する chomping 指示子も扱います。対応範囲は YAML 文法の一部です。単独 YAML 文書のルートにはマッピング、シーケンス、スカラーを指定できます。文書境界の記号も単一文書の範囲で扱い、複数文書には診断を返します。空の入力は `Root` が `null` のまま正常に完了する場合があります。これは Markdown に frontmatter の囲みがない状態とは別です。
+ブロック形式とフロー形式のマッピング・シーケンス、入れ子、空のコレクション、引用符のないスカラー、単一引用符・二重引用符付きのスカラー、引用内のエスケープに対応します。リテラル形式・折りたたみ形式のブロックスカラーでは、インデントと末尾の改行を制御する chomping 指示子も扱います。
 
-マッピングの `Entries` は各キーと値の組を原文の順序で保持します。キーには null 以外のスカラーを使用します。重複キーは Core スカラーの種類と正規化した値で比較します。`true` と `True`、同じ数値を表す異なる表記は等しく、整数の `1` と文字列の `"1"` は区別されます。文字列キーのコードポイントには Unicode 正規化を行いません。シーケンスの要素は `Children` にあります。スカラーからは復号した `Value`、`ScalarStyle`、`ScalarKind`、`Projection` を取得できます。`GetRawText()` はノードに対応する原文の一部を返します。コンテナの `Value` は `null` です。コンテナのスカラー用プロパティを値の判断に使わないでください。
+対応範囲は YAML 文法の一部です。ルートにはマッピング、シーケンス、スカラーを指定できます。文書境界の記号は単一文書の範囲で扱い、複数文書には診断を返します。空の入力で `Root` が `null` のまま正常に完了する場合と、Markdown にフロントマターの囲みがない場合は別の状態です。
+
+マッピングの `Entries` は原文中の順序でキーと値の組を保持します。キーに使えるのは `null` 以外のスカラーです。重複の判定には Core のスカラー種別と正規化した値を使います。たとえば `true` と `True` は同じキーですが、整数の `1` と文字列の `"1"` は別のキーです。文字列には Unicode 正規化を行いません。
+
+シーケンスの要素は `Children` にあります。スカラーからは復号した `Value`、`ScalarStyle`、`ScalarKind`、`Projection` を取得できます。コンテナの `Value` は `null` です。原文の該当部分を読むには、`YamlDocument.RawText` からノードの `RawSpan` が示す範囲を取り出します。
 
 `ScalarKind` は YAML 1.2 Core の解釈に基づき、`String`、`Null`、`Boolean`、`Integer`、`Float`、`Unknown` を区別します。引用符付きの `"false"` と `"null"` は文字列です。日時のような値も文字列のままです。数値のビット幅、オーバーフロー、非有限値の扱いと、具体的な .NET 型への変換は利用側が決めます。パーサーが暗黙に型を選ぶことはありません。
 
@@ -44,18 +58,11 @@ if (yaml.Status == MarkdownParseStatus.Complete && yaml.Root is { Kind: Markdown
 
 ## キャンセル
 
-キャンセル時の結果は呼び出す API とトークンを確認する処理段階で変わります。
-
-| API と処理段階 | 結果 |
-|---|---|
-| 汎用の `YamlParser.Parse` / `ParseUtf8` がキャンセルを検出したとき | `Failed` の結果、`null` の `Root`、`Canceled` の診断 |
-| 汎用解析後に実行時の公開ノード・診断を構築する処理がキャンセルを検出したとき | `OperationCanceledException` |
-| frontmatter を含む Markdown の解析 | `OperationCanceledException` |
-| `FrontMatter.GetYamlSyntax(cancellationToken)` がキャンセルを検出したとき | 保存済みのビューを返す前の確認も含めて `OperationCanceledException` |
-
-キャンセルされた結果を空の正常な YAML 文書として扱わないでください。これらの API を使うコードでは、対象となる結果と例外の両方を処理します。
+単独の `YamlParser.Parse` と `ParseUtf8` がキャンセルを検出すると、`Status` が `Failed`、`Root` が `null` となり、`Canceled` の診断が付きます。フロントマターを含む Markdown の解析中にキャンセルを検出した場合は `OperationCanceledException` が発生します。
 
 ## 元のバイト列と位置
+
+この例を実行する前に、作業ディレクトリに UTF-8 の `metadata.yaml` を用意してください。
 
 ```csharp
 using System.IO;
@@ -73,13 +80,13 @@ if (yaml.GetOriginalUtf8() is { } retained)
 
 ノードと診断の範囲は、保持された BOM も含めて、復号後の原文の UTF-16 位置を表します。バイト単位のオフセットではありません。復号前に入力を拒否した場合は `RawText` が空になり、診断の範囲が `[0, 0)` になることがあります。この範囲はバイト列中のエラー位置を表すものではありません。
 
-`Projection.Map` は復号したスカラーの範囲を原文の範囲へ対応付け、精度を返します。変換のないテキストは正確に対応する場合があります。引用内のエスケープは、原文のより広いトークン範囲へ対応する場合があります。折りたたみ形式やブロックスカラーでは対応が `Unknown` になる場合があります。編集に使う前に `Precision` と `RawFragments` を確認してください。変換の合成と版を確認して行う編集については、[位置対応の移行ガイド（英語）](migration-v2.md#editing-positions)を参照してください。
+`Projection.Map` は復号したスカラーの範囲を原文の範囲へ対応付け、精度を返します。引用内のエスケープでは、元のトークン全体が対象になる場合があります。折りたたみ形式やブロックスカラーで位置を特定できない場合の精度は `Unknown` です。[原文の位置と編集の例](public-features.ja.md) を参考に、編集前に `Precision` と `RawFragments` を確認してください。
 
 この構文パーサーには、汎用の整形機能や任意箇所の YAML 編集機能はありません。無編集の文書は保持したバイト列を出力してください。対応する操作で範囲を編集するときは、元のスナップショットと期待する文字列を確認してから変更します。新しい YAML を書く利用側は引用形式とスカラーの型を明示し、再読込して結果を確認してください。
 
 ## 制限
 
-`YamlParseOptions` は単独 YAML の API に適用します。6 個の引数はすべて正の整数で、`maxNestingDepth` は 256 以下にします。不正な値を指定すると、オプションの構築時に `ArgumentOutOfRangeException` が発生します。
+単独の YAML 文書の解析には `YamlParseOptions` を使います。6 個の引数はいずれも正の整数で、`maxNestingDepth` の上限は 256 です。不正な値を指定すると、オプションの構築時に `ArgumentOutOfRangeException` が発生します。
 
 | コンストラクター引数 / プロパティ | 既定値 | 意味 |
 |---|---:|---|
@@ -105,28 +112,27 @@ var yaml = YamlParser.Parse("title: Guide\n", options);
 
 これらは処理の制限であり、実時間や割り当てメモリの測定値ではありません。キャッシュでは `OptionsHash`、`ProfileId`、`ParserVersion` と、呼び出し側が持つ入力の識別情報を使って解析条件を区別します。資源上限で停止した結果を完全な文書として保存しないでください。
 
-## Markdown の frontmatter
+## Markdown のフロントマター
 
-Markdown 文書の解析でも同じネイティブパーサーを使います。認識した frontmatter のルートはマッピングに限定します。既存の `MarkdownYamlNode` では、互換用に `Children` へキーと値が交互に並びます。`FrontMatter.GetYamlSyntax()` は同じ解析で得た詳細な `YamlDocument` を返します。再解析は行わず、公開用のビューは要求時に作ります。構文が不正または未対応の場合は不正な状態を報告し、マッピングを取得できれば互換用の構文情報も保持します。型へバインドする前に `FrontMatter.State` と文書の診断を確認してください。
+文書の先頭で YAML を認識するには `MarkdownProfile.Documentation` または `MarkdownFeatures.FrontMatter` を指定します。`MarkdownInputKind.Body` を選ぶと、先頭の区切りも本文として解析します。
 
-ネイティブの frontmatter 文書の範囲は切り出した YAML の先頭から数えます。ノードや診断の位置を Markdown 全体に戻すときは、その開始位置に `FrontMatter.YamlSpan.Start` を加えます。互換用の `FrontMatter.Root` の範囲は既に入力全体を指しているため、さらに加算しないでください。YAML 解析を行わなかった場合、ネイティブ文書は返しません。frontmatter のビューには独立した UTF-8 のスナップショットがありません。Markdown API はテキストを受け取るため、ファイルのバイト列をそのまま保存するには、呼び出し側で元の Markdown のバイト列を保持してください。`GetYamlSyntax()` が Markdown 全体を別のバイトバッファーにコピーすることはありません。
+Markdown のフロントマターにはマッピングのルートが必要です。`FrontMatter.Root` と `FrontMatter.YamlSyntax.Root` は同じマッピングを指します。構文に問題があっても一部の値が残るため、利用前に `FrontMatter.State` と `YamlSyntax` の診断を確認してください。YAML を解析していない場合、`YamlSyntax` は `null` です。
+
+位置は BOM と元の改行を含む Markdown の先頭から数えます。`YamlSpan.Start` を足す必要はありません。次の例は原文から `😀` を取り出します。
 
 ```csharp
 using System;
 using Syntamark;
 
 const string markdown = "\uFEFF---\r\ntitle: 😀\r\n---\r\n# Guide\r\n";
-var document = MarkdownParser.Parse(markdown, "site", "guide.md");
+var options = new MarkdownParseOptions(profileId: MarkdownProfile.Documentation);
+var document = MarkdownParser.Parse(markdown, "site", "guide.md", options: options);
 if (document.FrontMatter.State == MarkdownFrontMatterState.Parsed
-    && document.FrontMatter.YamlSpan is { } yamlSpan
-    && document.FrontMatter.GetYamlSyntax()?.Root is { Kind: MarkdownYamlKind.Mapping } root)
+    && document.FrontMatter.Root is { } root)
 {
-    var local = root.Entries[0].Value.RawSpan;
-    var full = new RawSpan(yamlSpan.Start + local.Start, local.Length);
-    Console.WriteLine(markdown.Substring(full.Start, full.Length)); // 😀
+    var span = root.Entries[0].Value.RawSpan;
+    Console.WriteLine(markdown.Substring(span.Start, span.Length));
 }
 ```
 
-frontmatter の解析には文書の `MarkdownParseOptions` と Markdown 全体で共有する処理予算を使います。`GetYamlSyntax` に渡すトークンはビューの構築に適用します。YAML を再解析したり、別の上限を指定したりするものではありません。
-
-`ScanFrontMatter` が調べるのは区切り記号と原文の範囲だけです。YAML は解析しません。CommonMark は YAML に見えるテキストも通常の Markdown として扱い、`MarkdownInputKind.Body` は文書全体を囲む frontmatter の認識を無効にします。これらの選択と汎用 YAML のプロファイルは別々の設定です。
+`ScanFrontMatter` が調べるのは区切りと範囲だけです。本文を解析せずに YAML の値を読むには、`Analyze` で `MarkdownAnalysisParts.FrontMatter` だけを要求します。フロントマターの解析は Markdown の資源制限に従います。元のバイト列が必要な場合は、呼び出し元で Markdown ファイルのバイト列を保存してください。

@@ -1,0 +1,108 @@
+{
+  "parserVersion": "4.0.0",
+  "contractVersion": "4.0",
+  "entryPoint": "MarkdownParser.Parse",
+  "scopeId": "docs",
+  "sourceId": "guide.md",
+  "spanFormat": "[start, length] in original UTF-16 code units",
+  "targets": "Resolved link destinations in source order, excluding reference definitions",
+  "fixtures": [
+    {
+      "rawText": "# A &amp; 😀\r\n\r\n[link](target.md)\r\n",
+      "utf16Length": 35,
+      "profileId": "commonmark/0.31.2",
+      "expected": {
+        "headings": [
+          "A & 😀"
+        ],
+        "slugs": [
+          "a--"
+        ],
+        "targets": [
+          "target.md"
+        ],
+        "frontMatter": "Absent",
+        "entitySpan": [
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "rawText": "﻿---\r\ntitle: x\r\n---\r\n## Y\r\n\r\n~~~csharp\r\nx\r\n~~~\r\n",
+      "utf16Length": 48,
+      "profileId": "syntamark/4",
+      "expected": {
+        "headings": [
+          "Y"
+        ],
+        "slugs": [
+          "y"
+        ],
+        "targets": [],
+        "frontMatter": "Parsed",
+        "fences": 1
+      }
+    },
+    {
+      "rawText": "# Same\n# Same\n\n[link][missing]\n",
+      "utf16Length": 31,
+      "profileId": "commonmark/0.31.2",
+      "expected": {
+        "headings": [
+          "Same",
+          "Same"
+        ],
+        "slugs": [
+          "same",
+          "same-1"
+        ],
+        "targets": [],
+        "frontMatter": "Absent"
+      }
+    },
+    {
+      "rawText": "# Guide\n\nSee [setup](#guide) and `Panel.Start`.",
+      "utf16Length": 47,
+      "profileId": "commonmark/0.31.2",
+      "expected": {
+        "headings": [
+          "Guide"
+        ],
+        "slugs": [
+          "guide"
+        ],
+        "targets": [
+          "#guide"
+        ],
+        "frontMatter": "Absent",
+        "code": "Panel.Start",
+        "sectionLocalKey": "section-0"
+      }
+    },
+    {
+      "rawText": "[ref][id]\n\n[id]: target.md\n\n[empty]()",
+      "utf16Length": 37,
+      "profileId": "commonmark/0.31.2",
+      "expected": {
+        "headings": [],
+        "slugs": [],
+        "targets": [
+          "target.md",
+          ""
+        ],
+        "frontMatter": "Absent",
+        "targetSpans": [
+          [
+            17,
+            9
+          ],
+          [
+            36,
+            0
+          ]
+        ]
+      }
+    }
+  ]
+}

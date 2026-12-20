@@ -6,25 +6,25 @@
     "maxOutputItems": 131072,
     "maxScanUnits": 16777216,
     "optionsSchemaVersion": 1,
-    "profileId": "lithosharp-markdown/1"
+    "profileId": "commonmark/0.31.2",
+    "features": 0
   },
   "integerRange": [
     1,
     2147483647
   ],
   "supportedProfiles": [
-    "lithosharp-markdown/1",
     "commonmark/0.31.2",
-    "syntamark-docs/2"
+    "syntamark/4"
   ],
-  "canonicalization": "ASCII ordinal keys, no whitespace, decimal integers, actual supported profile and optionsSchemaVersion; legacy default hash is unchanged",
+  "canonicalization": "Ordinal keys, no whitespace, decimal integers, actual profile, feature mask and options schema version",
   "frontMatterRecovery": {
     "default": "none",
     "values": [
       "none",
       "treatAsBody"
     ],
-    "canonicalization": "Include frontMatterRecovery:treatAsBody only when effective for document input in non-CommonMark profiles; none, body input and CommonMark omit it"
+    "canonicalization": "Include treatAsBody only for document input with the FrontMatter flag"
   },
   "inputKind": {
     "default": "document",
@@ -32,6 +32,21 @@
       "document",
       "body"
     ],
-    "canonicalization": "Include inputKind:body for explicit body input; document preserves its existing hash"
+    "canonicalization": "Include body only for explicit body input"
+  },
+  "maxNestingDepthRange": [
+    1,
+    200
+  ],
+  "features": {
+    "Tables": 1,
+    "TaskLists": 2,
+    "Strikethrough": 4,
+    "Autolinks": 8,
+    "GitHubAlerts": 16,
+    "Footnotes": 32,
+    "Directives": 64,
+    "Math": 128,
+    "FrontMatter": 256
   }
 }

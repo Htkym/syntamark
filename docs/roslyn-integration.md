@@ -1,44 +1,61 @@
-# Use Syntamark with Roslyn AdditionalFiles
+# Use Syntamark 4 in a Roslyn analyzer
 
-The sample analyzer reads Markdown as a Roslyn `AdditionalFile` and reports a warning for headings that contain `TODO`. The analyzer supplies the Roslyn adapter. Syntamark itself has no Roslyn dependency. [Sample project](../samples/Syntamark.Roslyn/)
+English | [日本語](roslyn-integration.ja.md)
 
-## Source package and host requirements
+[MarkdownTodoAnalyzer](../samples/Syntamark.Roslyn/MarkdownTodoAnalyzer.cs) reports headings that need review in `.md` files. The analyzer targets `netstandard2.0` and uses the same public API as an application.
 
-The analyzer targets `netstandard2.0`, compiles with C# 14 and references `Microsoft.CodeAnalysis.Common` 4.14.0. Use a .NET 10 or newer SDK to compile 3.0.0 Source with C# 14 or later. The repository's integration harness uses SDK `11.0.100` as specified in `global.json` and runs on `net10.0` and `net11.0`. Keep the Roslyn API reference, the SDK compiler and the analyzer's execution host distinct when checking compatibility. [SDK requirements and the C# 13 diagnostic](migration-v3.md)
+## Include the parser with the analyzer
 
-By default, the sample compiles `Portable/**/*.cs` from the checkout. Candidate mode selects `Syntamark.Source`, enables `SyntamarkIncludeSource` and pins `SyntamarkSourceVersion` to the exact package version. Portable Markdown and native YAML compile directly into the analyzer assembly without requiring YamlDotNet. Call the internal `Syntamark.Compilation` API from your adapter. Leave Roslyn assemblies to the host.
-
-The script checks the CLI compiler and the Roslyn analyzer driver. IDE integration, Visual Basic and .NET Framework compiler hosts are outside this matrix.
-
-## Snapshots and diagnostic positions
-
-Call `AdditionalText.GetText(cancellationToken)` and convert the returned snapshot to a string once. Use `snapshot.Lines.GetLinePositionSpan()` on that same snapshot for diagnostics. Raw offsets count UTF-16 code units in the snapshot. Roslyn's `SourceText` and `Syntamark.Compilation.SourceText` are distinct types.
-
-The sample reports `SMC002` for an unreadable file. It uses a fixed scope ID and takes the source ID from the path supplied by Roslyn, preserving case and relative paths.
-
-The syntax-based rule calls `MdParser.Analyze` with the `commonmark/0.31.2` profile and requests the needed `MdAnalysisParts`. It finds heading nodes and matches their raw ranges to heading facts, then checks the decoded text. When syntax is unavailable after a budget stop, the sample skips the rule that requires it. Treat `Partial` and `Failed` as incomplete evidence.
-
-Use the first fragment from the heading projection's `Map` result as the primary location and the remaining fragments as `additionalLocations`. Keep the fragments separate so the diagnostic excludes gaps such as quote prefixes. Use mapping precision when offering locations or fixes. The sample provides no precise position for `Unknown` and offers no automatic fix for `CoveringTokens`.
-
-`SMC000` reports the parser stamp, parse status, profile, syntax and HTML node counts, and YAML state. A separate compatibility-profile probe checks native YAML (`native-yaml/1`) and front matter. The CommonMark parse reports front matter as `Absent`.
-
-## Run the integration checks
-
-From the repository root, use PowerShell 7 with the .NET 10 and .NET 11 runtimes and build packs installed.
-
-```powershell
-pwsh -File tests/Syntamark.Roslyn.Integration/Verify.ps1
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Syntamark" Version="[4.0.0]" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Common" Version="[4.14.0]" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
 ```
 
-To test a local 3.0.0 pair, replace `/path/to/verified-pair` with the directory containing `pair-manifest.json` and the `feed` directory. The script checks that the compiler loaded the parser stamp from that manifest.
+Place the output `Syntamark.dll` beside the analyzer assembly. When distributing an analyzer on NuGet, include both DLLs in `analyzers/dotnet/cs`. `PrivateAssets="all"` alone does not include the dependency in the analyzer package. The host supplies Roslyn.
 
-```powershell
-$pair = '/path/to/verified-pair'
-$feed = Join-Path $pair 'feed'
-$manifest = Get-Content -LiteralPath (Join-Path $pair 'pair-manifest.json') -Raw | ConvertFrom-Json
-pwsh -File tests/Syntamark.Roslyn.Integration/Verify.ps1 -CandidateVersion 3.0.0 -CandidateFeed "$feed" -ExpectedParserVersion $manifest.parserVersion
+The [compiler test project](../tests/Syntamark.Roslyn.Integration/CompilerHost/CompilerHost.csproj) lists both DLLs as `Analyzer` items and adds the Markdown input to `AdditionalFiles`.
+
+## Locate diagnostics on one snapshot
+
+Retain the `SourceText` returned by `AdditionalText.GetText(token)`. Pass `snapshot.Length` and `index => snapshot[index]` to `MarkdownParser.Analyze`. This also reads a `SubText` without allocating a full string. For chunked input, pass `snapshot.CopyTo`.
+
+Convert each heading’s `RawSpan` to a `TextSpan`. Resolve it with `Lines.GetLinePositionSpan` on the same snapshot. Roslyn uses zero-based lines and columns. After editing, parse the new snapshot and recompute the locations.
+
+The sample uses `SMC000` to report the CommonMark parse and a separate YAML prefix check with the documentation preset. `SMC001` identifies a heading to review. `SMC002` signals an unreadable file. Incomplete syntax or headings suppress `SMC001`.
+
+## Read a snapshot by chunk
+
+This standalone C# example uses the same callback signature as `SourceText.CopyTo`. It prints `guide`. In an analyzer, use the snapshot returned by `GetText` and pass the analysis cancellation token.
+
+```csharp
+using System;
+using Syntamark;
+
+const string snapshot = "# Guide\n";
+var result = MarkdownParser.Analyze(snapshot.Length, snapshot.CopyTo,
+    MarkdownAnalysisParts.Headings, "docs", "guide.md", "v1");
+Console.WriteLine(result.Headings?[0].Slug);
 ```
 
-The checks cover edits that remove a warning, deletion, renaming, files that cease to match `.md`, unreadable input, resource stops and cancellation. The local candidate result covers those cases on the tested CLI and driver. Formal issuance and public package availability have separate records.
+## Verify the package in the compiler
 
-[AdditionalText.GetText](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.additionaltext.gettext?view=roslyn-dotnet-4.14.0) · [RegisterAdditionalFileAction](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.diagnostics.analysiscontext.registeradditionalfileaction?view=roslyn-dotnet-4.14.0) · [Location.Create](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.location.create?view=roslyn-dotnet-4.14.0)
+Install the .NET 10 and 11 SDKs and PowerShell 7. Run these commands from the repository root.
+
+```powershell
+dotnet pack src/Syntamark -c Release -o .local/roslyn-feed
+pwsh -NoProfile -File tests/Syntamark.Roslyn.Integration/Verify.ps1 -CandidateVersion 4.0.0 -CandidateFeed .local/roslyn-feed
+```
+
+The script restores the candidate into an isolated cache and runs the driver and compiler checks on both runtimes. The original `SMC001` SARIF range starts at line 4, column 3 and ends before column 15. The diagnostic must disappear after rebuilding with `# Done`.
+
+Inspect `.local/roslyn-canary/<TFM>/result.json` and the SARIF files. Omit the arguments for a project-reference run. The compiler check does not exercise an IDE.

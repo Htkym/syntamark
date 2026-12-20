@@ -1,10 +1,24 @@
-# Changelog
+# Syntamark release notes
 
-## 3.0.0
+English | [日本語](CHANGELOG.ja.md)
 
-- The `Syntamark` runtime package adds `lib/net11.0/Syntamark.dll` alongside `lib/net10.0/Syntamark.dll`.
-- Breaking change for `Syntamark.Source`. Consumer projects now need C# 14 or later. A local build forced to C# 13 reported `CS0103` for the `field` keyword. The Roslyn sample still targets `netstandard2.0` and references Roslyn API 4.14.0. [Migration to 3.0.0](docs/migration-v3.md)
-- Markdown indentation, table rows and YAML block scalars allocate less on the measured fixtures. Strict CommonMark passed all 652 examples across both runtime targets and the `netstandard2.0` build. [Performance measurements](docs/performance.md)
-- The repository includes a bounded check for resource limits and for replaying work budgets when an edited session reuses paragraphs. The local Windows check passed on .NET 10 and .NET 11 and caught a deliberately removed scan charge. [Verification guide](docs/formal-verification.md)
+## v4.0.0 (unreleased)
 
-The verification results described here cover local candidates. Formal issuance and NuGet.org publication require separate release records.
+Syntamark 4 uses one public syntax tree and one NuGet package for applications, analyzers and source generators. Start with the [upgrade guide](docs/migration-v4.md).
+
+### Breaking changes
+
+- Reference only `Syntamark`. The package contains `netstandard2.0`, `net10.0` and `net11.0` assemblies. Source inclusion and paired-package checks have been removed.
+- Document parsing defaults to CommonMark 0.31.2. Enable YAML front matter and other extensions with [the documentation profile](docs/profile-design.en.md) or an explicit feature mask.
+- Replace editing sessions with a fresh parse of the current snapshot. Use public `MarkdownBlock` and `MarkdownInline` nodes. Source positions use `SourceSpan` in the original UTF-16 input.
+- Rebuild indexes for contract `4.0`. Validate nesting settings in the range 1–200. Invalid ranges and overflowing shifts are rejected.
+
+### New capabilities
+
+- Collect inline code and section keys in a single [selective analysis](docs/selective-analysis.md). Resolve duplicate headings with `Slug` and `ResolveAnchor`.
+- Read an immutable text snapshot through a character indexer or chunk copy callback. See [Roslyn integration](docs/roslyn-integration.md).
+- Use [coordinate conversion and prose extraction](docs/prose-consumer.en.md) to map diagnostics back to the source. Source maps locate segments by binary search.
+
+### Verification
+
+[CommonMark examples](docs/commonmark-support.en.md) · [Measured performance](docs/performance.md) · [Resource checks](docs/formal-verification.md) · [Earlier release notes](https://github.com/Htkym/syntamark/blob/41d47084b7bf20dccafce107601fecc272a04ca6/CHANGELOG.md)

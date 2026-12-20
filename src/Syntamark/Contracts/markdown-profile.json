@@ -1,52 +1,34 @@
 {
-  "profileId": "lithosharp-markdown/1",
+  "contractVersion": "4.0",
+  "defaultProfileId": "commonmark/0.31.2",
   "commonMark": "0.31.2",
-  "gfm": "0.29",
-  "grammar": "existing Litho parser",
-  "frontMatter": "optional delimiter, native-yaml/1 single mapping document; unsupported constructs are diagnosed",
-  "slug": "existing Litho pure slug with duplicate suffix",
-  "sourcePositions": "raw UTF16 half-open",
+  "availableProfiles": [
+    {
+      "profileId": "commonmark/0.31.2",
+      "extensions": []
+    },
+    {
+      "profileId": "syntamark/4",
+      "baseProfileId": "commonmark/0.31.2",
+      "extensions": [
+        "Tables",
+        "TaskLists",
+        "Strikethrough",
+        "Autolinks",
+        "GitHubAlerts",
+        "Footnotes",
+        "Directives",
+        "Math",
+        "FrontMatter"
+      ]
+    }
+  ],
+  "yamlProfileId": "native-yaml/1",
+  "sourcePositions": "UTF-16, zero-based, half-open in the original document",
   "mapping": [
     "Linear",
     "Atomic",
     "Unknown"
   ],
-  "opaque": [
-    "rawHtml",
-    "MDX"
-  ],
-  "legacyEntry": "separate compatibility policy",
-  "defaultProfileId": "lithosharp-markdown/1",
-  "availableProfiles": [
-    {
-      "profileId": "lithosharp-markdown/1",
-      "role": "legacy compatibility profile; unchanged default"
-    },
-    {
-      "profileId": "commonmark/0.31.2",
-      "contractVersion": "2.0",
-      "commonMark": "0.31.2",
-      "status": "opt-in implementation; see versioned official-example inventory for remaining differences",
-      "frontMatter": false,
-      "extensions": [],
-      "html": "native block and inline recognition, raw UTF16 spans; no HTML rendering, DOM, or MDX execution",
-      "slug": "derived Litho slug policy; not a CommonMark requirement",
-      "mapping": [
-        "Linear",
-        "Atomic",
-        "Unknown"
-      ]
-    },
-    {
-      "profileId": "syntamark-docs/2",
-      "role": "opt-in documentation extensions",
-      "baseProfileId": "lithosharp-markdown/1",
-      "extensions": [
-        "footnotes",
-        "directiveAttributes"
-      ],
-      "yamlProfileId": "native-yaml/1"
-    }
-  ],
-  "yamlProfileId": "native-yaml/1"
+  "slug": "Unicode lowercase with ordinal collision suffixes"
 }

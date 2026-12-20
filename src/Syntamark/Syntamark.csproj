@@ -1,12 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net10.0;net11.0;netstandard2.0</TargetFrameworks>
+    <TargetFrameworks>netstandard2.0;net10.0;net11.0</TargetFrameworks>
     <LangVersion>14.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <IsPackable>false</IsPackable>
+    <Version>4.0.0</Version>
+    <Authors>Htkym</Authors>
+    <Description>Dependency-free C# Markdown parser for .NET. Extract headings, links, code spans and YAML front matter, traverse a CommonMark syntax tree, and map decoded text to original UTF-16 ranges in editors and Roslyn analyzers.</Description>
+    <PackageTags>markdown;parser;commonmark;csharp;dotnet;ast;source-map;utf16;yaml;front-matter;roslyn;documentation</PackageTags>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../../LICENSE;../../README.md;../../images/icon.png" Pack="true" PackagePath="/" />
+    <None Include="../../THIRD-PARTY-NOTICES.md;../../licenses/*.txt" Pack="true" PackagePath="licenses/" />
   </ItemGroup>
 </Project>

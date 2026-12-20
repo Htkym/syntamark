@@ -1,12 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <IsPackable>false</IsPackable>
-  </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../CommonMarkExample.cs" />
     <ProjectReference Include="../../src/Syntamark/Syntamark.csproj" />
     <PackageReference Include="Markdig" Version="[1.5.1]" />
     <Compile Include="../Syntamark.Conformance/SyntaxHtml.cs" Link="SyntaxHtml.cs" />

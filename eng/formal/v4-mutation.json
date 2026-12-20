@@ -1,0 +1,60 @@
+{
+  "sourceRevision": "53576460ff3a47a25aa4d60e7e4ddd75993311dc",
+  "sourceTree": "ff2691c884fb9ee7e35039fa5a7065288b929122",
+  "safetyTree": "a9ecbffbf03a0f7b9fd841e2e349012a6920574b",
+  "conformanceTree": "e1b4be9bc175ee233b6eb1fe845377a303c0c85f",
+  "scope": "Local Windows scratch copy. Each control changes the indicated implementation and restores the original bytes.",
+  "sdk": "11.0.100",
+  "runtimes": {
+    "net10.0": "10.0.16",
+    "net11.0": "11.0.0"
+  },
+  "command": "pwsh -NoProfile -File eng/Verify-Formal.ps1",
+  "control": {
+    "source": "src/Syntamark/MarkdownOptions.cs",
+    "method": "ParseContext.Depth",
+    "before": "depth > Options.MaxNestingDepth",
+    "after": "depth > 200",
+    "checks": [
+      {
+        "phase": "original",
+        "exitCode": 0,
+        "passed": 52,
+        "failed": 0
+      },
+      {
+        "phase": "fixed limit",
+        "exitCode": 2,
+        "passed": 40,
+        "failed": 12
+      },
+      {
+        "phase": "restored",
+        "exitCode": 0,
+        "passed": 52,
+        "failed": 0
+      }
+    ]
+  },
+  "generatedInputs": {
+    "csCheck": "5.0.2",
+    "controls": [
+      {
+        "property": "CoordinateTests.UnicodeBoundariesRoundTrip",
+        "mutation": "Treat a supplementary scalar as three UTF-8 bytes.",
+        "result": "A single supplementary scalar exposed a count of 3 instead of 4. The replay reproduced the mismatch."
+      },
+      {
+        "property": "ResourceLimitTests.GeneratedMarkdownPreservesSourceRanges",
+        "mutation": "Shift paragraph spans forward one UTF-16 unit.",
+        "result": "Both profiles exposed ranges outside the input. The CommonMark replay reproduced the mismatch."
+      },
+      {
+        "property": "ContainerTests.NestedRangesStayInsideTheirContainers",
+        "control": "Use the parser before a679560 with tab-expanded containers.",
+        "result": "A quote marker, tab and directive reproduced the invalid source offset. The corrected parser passed the replay and fresh inputs."
+      }
+    ],
+    "scope": "Development controls ran on net11.0. The restored properties run under both target runtimes."
+  }
+}

@@ -13,13 +13,14 @@ using Microsoft.CodeAnalysis.Text;
 using Syntamark;
 using SyntaDocument = Syntamark.MarkdownDocument;
 
+if (args is ["--proposal", var outputPath])
+{
+    ProposalBenchmark.Run(outputPath);
+    return;
+}
 if (args.Length is not (3 or 4) || args[0] is not ("A" or "B") || args.Length == 4 && args[3] != "--requested-common")
     throw new ArgumentException("Usage: <A|B engine order> <run label> <new-results.json> [--requested-common]");
 var requestedMode = args.Length == 4;
-#if !SYNTAMARK_ANALYSIS
-if (requestedMode)
-    throw new InvalidOperationException("Requested mode requires a compatible candidate DLL and -p:SyntamarkAnalysis=true.");
-#endif
 if (Environment.GetEnvironmentVariable("DOTNET_TieredCompilation") != "0")
     throw new InvalidOperationException("Run independent Release processes with DOTNET_TieredCompilation=0.");
 var order = args[0] == "A" ? new[] { "Syntamark", "Markdig" } : new[] { "Markdig", "Syntamark" };
@@ -34,7 +35,7 @@ foreach (var fixture in fixtures)
 {
     var synta = ParseFacts(fixture.Raw);
     var syntax = ParseSyntax(fixture.Raw);
-    Check(syntax.Root?.RawSpan == new RawSpan(0, fixture.Raw.Length), "Owned syntax root envelope.");
+    Check(syntax.Root?.RawSpan == new Syntamark.SourceSpan(0, fixture.Raw.Length), "Owned syntax root envelope.");
     var markdig = Markdig.Markdown.Parse(fixture.Raw, pipeline);
     var expected = JsonSerializer.Serialize(fixture.Expected);
     var actualSynta = FromSyntamark(synta);
@@ -45,8 +46,11 @@ foreach (var fixture in fixtures)
     foreach (var facts in new[] { actualSynta, actualMarkdig })
         Check(JsonSerializer.Serialize(Locations(fixture.Snapshot, facts).Select(LocationFact.From).ToArray()) == JsonSerializer.Serialize(expectedLocations),
             fixture.Id + ": independent UTF-16 line/column oracle differs.");
+    var indexed = EndToEnd("Syntamark", fixture.Snapshot);
+    Check(JsonSerializer.Serialize(indexed.Facts) == expected
+        && JsonSerializer.Serialize(indexed.Locations.Select(LocationFact.From).ToArray()) == JsonSerializer.Serialize(expectedLocations),
+        fixture.Id + ": indexed SourceText facts or locations differ.");
     object? selectedAnalysis = null;
-#if SYNTAMARK_ANALYSIS
     if (requestedMode)
     {
         var analyzed = ParseRequested(fixture.Raw);
@@ -57,7 +61,6 @@ foreach (var fixture in fixtures)
             fixture.Id + ": requested UTF-16 location oracle differs.");
         selectedAnalysis = DescribeRequested(analyzed);
     }
-#endif
     validation.Add(new
     {
         fixture.Id,
@@ -119,12 +122,12 @@ foreach (var fixture in fixtures)
         // This feature has no Markdig adapter and never appears in the common contract timings.
         var projection = ParseFacts(fixture.Raw).Headings[0].Text;
         var entityAt = projection.Text!.IndexOf('&');
-        var mapped = projection.Map(new RawSpan(entityAt, 1));
+        var mapped = projection.Map(new Syntamark.SourceSpan(entityAt, 1));
         var entityRaw = fixture.Raw.IndexOf("&amp;", StringComparison.Ordinal);
-        Check(mapped.Precision == MarkdownMappingPrecision.CoveringTokens && mapped.RawFragments.Single() == new RawSpan(entityRaw, 5),
+        Check(mapped.Precision == MarkdownMappingPrecision.CoveringTokens && mapped.RawFragments.Single() == new Syntamark.SourceSpan(entityRaw, 5),
             "Separate decoded substring Map oracle.");
         Measure(fixture.Id, "Syntamark-only", "additional-preparsed-substring-map", 10000,
-            () => projection.Map(new RawSpan(entityAt, 1)));
+            () => projection.Map(new Syntamark.SourceSpan(entityAt, 1)));
     }
 }
 
@@ -150,13 +153,13 @@ var output = new
     samplesPerWorkload = 5,
     warmupBatches = 1,
     coldMeasurements = "None. All reported timings follow validation and a complete untimed workload batch; not process-start or JIT latency.",
-    snapshotLineIndex = "Shared immutable SourceText snapshots and their line indexes are warmed by preflight. Timed ToString materializes the genuine SubText; Location objects are new per operation.",
+    snapshotLineIndex = "Shared immutable SourceText snapshots and their line indexes are warmed by preflight. Syntamark uses the SubText indexer. Markdig receives SubText.ToString(); Location objects are new per operation.",
     memoryContract = "Retained managed heap delta after full collection, eight simultaneous outputs. Input/snapshot and shared pipelines are pre-existing roots. No native memory/RSS claim; small deltas are noisy.",
     stages = new[]
     {
         new { id = "representation-unequal-work", syntamark = "ParseWithSyntax: all facts + immutable syntax view", markdig = "Parse: AST + precise raw positions", comparison = "Unequal work; cannot rank as equivalent parse-only throughput." },
         new { id = "common-facts", syntamark = requestedMode ? "Analyze Headings|Links|Fences (26), project common records" : "Parse all facts, select common heading/link/fenced-code output", markdig = "Parse AST, traverse/decode/copy common output", comparison = requestedMode ? "Same validated common output and adapter costs. Reduced requested-output work compared with full Parse; diagnostics/mapping/resource contracts still differ from Markdig." : "Same validated output; adapter costs included. Syntamark still computes extra facts/mapping/diagnostics/budget checks; no claim of identical internal work." },
-        new { id = "snapshot-to-locations", syntamark = requestedMode ? "SourceText.ToString -> requested common records -> Location[]" : "SourceText.ToString -> common-facts -> Location[]", markdig = "SourceText.ToString -> common-facts -> Location[]", comparison = "Same snapshot, output ranges and Roslyn UTF-16 line spans; SourceText constructed outside timed scope." },
+        new { id = "snapshot-to-locations", syntamark = requestedMode ? "SourceText indexer -> requested common records -> Location[]" : "SourceText indexer -> common-facts -> Location[]", markdig = "SourceText.ToString -> common-facts -> Location[]", comparison = "Same snapshot, output ranges and Roslyn UTF-16 line spans; SourceText constructed outside timed scope." },
     }.Where(stage => !requestedMode || stage.id != "representation-unequal-work"),
     decodedSubset = "Heading text and link labels/targets/titles; fenced code logical content with exactly one terminal line separator excluded. CRLF is normalized to LF in code only. No arbitrary decoded-substring mapping in either common stage.",
     syntamark = new { profile = options.ProfileId, identity.ParserVersion, identity.OptionsHash, assembly = AssemblyIdentity(typeof(Syntamark.MarkdownParser).Assembly), options },
@@ -170,7 +173,6 @@ var output = new
         resourceStatus = "No equivalent accounting/cancellation adapter. Fixed bounded fixtures validate normally; not an adversarial resource-contract test."
     },
     roslyn = new { packageVersion = "4.14.0", assembly = AssemblyIdentity(typeof(SourceText).Assembly), compilerHost = $"Not measured. The {framework} CLI application used SourceText and Location." },
-    yamlRuntimeDependency = new { packageVersion = "18.1.0", usedByFixtures = false },
     validation,
     results,
     retained,
@@ -197,13 +199,10 @@ CommonFacts Common(string engine, string raw)
 {
     if (engine != "Syntamark")
         return FromMarkdig(Markdig.Markdown.Parse(raw, pipeline));
-#if SYNTAMARK_ANALYSIS
     if (requestedMode)
         return FromRequested(ParseRequested(raw));
-#endif
     return FromSyntamark(ParseFacts(raw));
 }
-#if SYNTAMARK_ANALYSIS
 MarkdownAnalysisResult ParseRequested(string raw)
 {
     var result = Syntamark.MarkdownParser.Analyze(raw,
@@ -251,10 +250,25 @@ static object DescribeRequested(MarkdownAnalysisResult result) => new
     resourceDiagnostics = result.Diagnostics.Count(diagnostic => diagnostic.Origin == "resource"),
     workDifference = "Only Headings, Links and Fences are published; null unrequested groups do not assert absence. Recognition and required dependency work, diagnostics and resource accounting remain.",
 };
-#endif
 EndToEndResult EndToEnd(string engine, SourceText snapshot)
 {
-    var facts = Common(engine, snapshot.ToString());
+    CommonFacts facts;
+    if (engine == "Markdig")
+        facts = Common(engine, snapshot.ToString());
+    else if (requestedMode)
+    {
+        var selected = Syntamark.MarkdownParser.Analyze(snapshot.Length, i => snapshot[i],
+            MarkdownAnalysisParts.Headings | MarkdownAnalysisParts.Links | MarkdownAnalysisParts.Fences,
+            "comparison-benchmark", "fixed.md", options: options);
+        Complete(selected.Document);
+        facts = FromRequested(selected);
+    }
+    else
+    {
+        var parsed = Syntamark.MarkdownParser.Parse(snapshot.Length, i => snapshot[i], "comparison-benchmark", "fixed.md", options: options);
+        Complete(parsed);
+        facts = FromSyntamark(parsed);
+    }
     return new(facts, Locations(snapshot, facts));
 }
 void Measure(string fixture, string engine, string stage, int operations, Func<object> operation)
@@ -300,12 +314,10 @@ static void Complete(SyntaDocument document) => Check(document.Status == Markdow
     && document.Diagnostics.All(d => d.Origin != "resource"), "Partial/resource-stopped parses cannot be benchmark results.");
 
 static CommonFacts FromSyntamark(SyntaDocument document) => FromSyntamarkParts(document.Headings, document.Links, document.Fences);
-#if SYNTAMARK_ANALYSIS
 static CommonFacts FromRequested(MarkdownAnalysisResult result) => FromSyntamarkParts(
     result.Headings ?? throw new InvalidOperationException("Requested headings unavailable."),
     result.Links ?? throw new InvalidOperationException("Requested links unavailable."),
     result.Fences ?? throw new InvalidOperationException("Requested fences unavailable."));
-#endif
 static CommonFacts FromSyntamarkParts(IReadOnlyList<MarkdownHeading> headings, IReadOnlyList<MarkdownLink> links, IReadOnlyList<MarkdownFence> fences) => new(
     headings.Select(h => new HeadingFact(h.RawLevel, h.Text.Text!, RangeFact.From(h.RawSpan))).ToArray(),
     links.Where(l => l.Kind != MarkdownLinkKind.ReferenceDefinition && l.Resolution != MarkdownLinkResolution.UnresolvedReference)
@@ -448,10 +460,10 @@ static void Check(bool condition, string message)
 
 internal sealed record RangeFact(int Start, int Length)
 {
-    internal static RangeFact From(RawSpan span) => new(span.Start, span.Length);
-    internal static RangeFact From(SourceSpan span)
+    internal static RangeFact From(Syntamark.SourceSpan span) => new(span.Start, span.Length);
+    internal static RangeFact From(Markdig.Syntax.SourceSpan span)
     {
-        if (span == SourceSpan.Empty || span.Start < 0 || span.End < span.Start)
+        if (span == Markdig.Syntax.SourceSpan.Empty || span.Start < 0 || span.End < span.Start)
             throw new InvalidOperationException("Common subset requires known nonempty ranges.");
         return new(span.Start, checked(span.End - span.Start + 1));
     }

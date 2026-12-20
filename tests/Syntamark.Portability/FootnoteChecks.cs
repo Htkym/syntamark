@@ -16,14 +16,17 @@ public sealed class FootnoteChecks
             && !result.References[^1].IsResolved,
             "Display numbers follow first use; repeated references keep distinct backlink occurrences and unresolved labels stay unknown.");
         var first = result.Definitions[0];
+        var tree = result.Analysis.Root!.DescendantsAndSelf(TestContext.Current.CancellationToken).ToArray();
+        Assert.Same(first, tree.OfType<MarkdownFootnoteDefinitionNode>().First());
+        Assert.Same(result.References[0], tree.OfType<MarkdownFootnoteReferenceNode>().First());
         Assert.True(first.Label == "One" && first.Number == 2 && !first.IsDuplicate
-            && first.ContentRawSpans.Count == 3 && result.Definitions[2].IsDuplicate && result.Definitions[2].Number == 2,
+            && first.Children.Count == 3 && result.Definitions[2].IsDuplicate && result.Definitions[2].Number == 2,
             "Definitions preserve labels and multiple blocks; duplicate definitions remain visible without changing the resolved definition.");
         foreach (var reference in result.References)
-            Assert.True(Slice(raw, reference.RawSpan) == "[^" + reference.Label + "]"
-                && Slice(raw, reference.LabelRawSpan) == reference.Label,
+            Assert.True(Slice(raw, reference.Span) == "[^" + reference.Label + "]"
+                && Slice(raw, reference.LabelSpan) == reference.Label,
                 "Footnote token and label spans must select original UTF-16 text after BOM/frontmatter/CRLF/emoji.");
-        Assert.True(Slice(raw, first.LabelRawSpan) == "One" && Slice(raw, first.RawSpan).EndsWith("> quote", StringComparison.Ordinal)
+        Assert.True(Slice(raw, first.LabelSpan) == "One" && Slice(raw, first.Span).EndsWith("> quote", StringComparison.Ordinal)
             && result.Analysis.Links!.Any(link => link.Target == "doc.md"),
             "Footnote blocks keep original positions and their links participate in the regular fact projection.");
         Assert.True(result.Analysis.Diagnostics.Count(diagnostic => diagnostic.Id == "LMD030") == 1
@@ -36,6 +39,9 @@ public sealed class FootnoteChecks
             && syntax.Root.DescendantsAndSelf(TestContext.Current.CancellationToken).Count(node => node.Kind == MarkdownSyntaxKind.FootnoteReference) == 4
             && !syntax.UnsupportedSyntax!.Any(candidate => candidate.Kind == MarkdownUnsupportedSyntaxKind.Footnote),
             "Enabled footnotes should be syntax nodes, not unsupported extension candidates.");
+        var factsOnly = MarkdownParser.Analyze(raw, MarkdownAnalysisParts.AllFacts, "footnotes", "doc.md",
+            options: new MarkdownParseOptions(profileId: MarkdownProfile.Documentation), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Throws<ArgumentException>(() => MarkdownFootnoteDocument.FromAnalysis(factsOnly, TestContext.Current.CancellationToken));
         var disabled = MarkdownParser.AnalyzeFootnotes(raw, "footnotes", "doc.md", options: new MarkdownParseOptions(profileId: MarkdownProfile.CommonMark), cancellationToken: TestContext.Current.CancellationToken);
         Assert.False(disabled.IsEnabled);
         Assert.Empty(disabled.Definitions);

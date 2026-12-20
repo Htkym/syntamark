@@ -233,7 +233,10 @@ public sealed record MarkdownCodeSpanNode(string Code, SourceSpan Span) : Markdo
 
 /// <summary>A footnote use. A null number represents an unresolved label.</summary>
 public sealed record MarkdownFootnoteReferenceNode(string Label, string NormalizedLabel, int? Number, int Occurrence,
-    SourceSpan LabelSpan, SourceSpan Span) : MarkdownInline(Span);
+    SourceSpan LabelSpan, SourceSpan Span) : MarkdownInline(Span)
+{
+    public bool IsResolved => Number.HasValue;
+}
 
 /// <summary>A link or image.</summary>
 public sealed record MarkdownLinkNode(

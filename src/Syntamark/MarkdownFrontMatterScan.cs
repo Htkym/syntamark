@@ -102,15 +102,11 @@ internal static class MarkdownFrontMatterScan
     {
         cancellationToken.ThrowIfCancellationRequested();
         var first = raw.Length != 0 && raw[0] == '\uFEFF' ? 1 : 0;
-        if (maxHeaderUtf16.HasValue)
-        {
-            context?.Scan(first);
-            if (!OpeningCandidate(first))
-                return new MarkdownFrontMatterEnvelope(null, null, null, new SourceSpan(first, raw.Length - first), 1);
-        }
-        var openingEnd = LineEnd(first);
-        if (!Marker(first, openingEnd))
+        context?.Scan(first);
+        if (!OpeningCandidate(first))
             return new MarkdownFrontMatterEnvelope(null, null, null, new SourceSpan(first, raw.Length - first), 1);
+        var openingEnd = first + 3;
+        HeaderBoundary(openingEnd);
         var opening = new SourceSpan(first, 3);
         var yamlStart = AfterBreak(openingEnd);
         var lineStart = yamlStart;

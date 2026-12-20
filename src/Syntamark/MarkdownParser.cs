@@ -88,7 +88,7 @@ public static class MarkdownParser
 #endif
 
     public static MarkdownFrontMatterScanResult ScanFrontMatter(int length, Action<int, char[], int, int> copyTo, MarkdownParseOptions? options = null, CancellationToken cancellationToken = default)
-        => ScanFrontMatterCore(new TextSlice(length, copyTo, cancellationToken), options, cancellationToken);
+        => ScanFrontMatterCore(TextSlice.Prefix(length, copyTo), options, cancellationToken);
 
     public static MarkdownDocument Parse(int length, Action<int, char[], int, int> copyTo, string scopeId, string sourceId, string? sourceVersion = null,
         MarkdownParseOptions? options = null, CancellationToken cancellationToken = default)
@@ -100,7 +100,9 @@ public static class MarkdownParser
 
     public static MarkdownAnalysisResult Analyze(int length, Action<int, char[], int, int> copyTo, MarkdownAnalysisParts parts, string scopeId, string sourceId,
         string? sourceVersion = null, MarkdownParseOptions? options = null, CancellationToken cancellationToken = default)
-        => AnalyzeCore(new TextSlice(length, copyTo, cancellationToken), parts, scopeId, sourceId, sourceVersion, options, cancellationToken);
+        => AnalyzeCore(parts == MarkdownAnalysisParts.FrontMatter && options?.InputKind != MarkdownInputKind.Body
+            ? TextSlice.Prefix(length, copyTo)
+            : new TextSlice(length, copyTo, cancellationToken), parts, scopeId, sourceId, sourceVersion, options, cancellationToken);
 
     public static MarkdownFrontMatterScanResult ScanFrontMatter(int length, Func<int, char> charAt, MarkdownParseOptions? options = null, CancellationToken cancellationToken = default)
         => ScanFrontMatterCore(new TextSlice(length, charAt), options, cancellationToken);
@@ -143,7 +145,8 @@ public static class MarkdownParser
 
     public static MarkdownFootnoteDocument AnalyzeFootnotes(string rawText, string scopeId, string sourceId, string? sourceVersion = null,
         MarkdownParseOptions? options = null, CancellationToken cancellationToken = default)
-        => MarkdownFootnotes.Analyze(rawText, scopeId, sourceId, sourceVersion, options ?? Documentation, cancellationToken);
+        => MarkdownFootnoteDocument.FromAnalysis(Analyze(rawText, MarkdownAnalysisParts.All, scopeId, sourceId,
+            sourceVersion, options ?? Documentation, cancellationToken), cancellationToken);
 
     private static MarkdownDocument ParseCore(TextSlice raw, string scopeId, string sourceId, string? sourceVersion,
         MarkdownParseOptions options, CancellationToken cancellationToken, bool includeSyntax, out MarkdownSyntaxNode? syntaxRoot,
@@ -281,11 +284,12 @@ public static class MarkdownParser
                     if ((RequestedParts & ~MarkdownAnalysisParts.FrontMatter) == 0)
                         return Finish();
                     var parsed = BlockParser.ParseFactsBlocks(raw, context, body.Value.Start);
-                    foreach (var diagnostic in context.Footnotes.Diagnostics)
-                    {
-                        diagnostics.Add(diagnostic);
-                        Partial(diagnostic.Reason);
-                    }
+                    if (context.ActiveFootnotes is { } footnotes)
+                        foreach (var diagnostic in footnotes.Diagnostics)
+                        {
+                            diagnostics.Add(diagnostic);
+                            Partial(diagnostic.Reason);
+                        }
                     Blocks = parsed;
                     if (WantsInlineTargets)
                     {

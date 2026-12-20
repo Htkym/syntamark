@@ -57,6 +57,21 @@ internal readonly struct TextSlice
     internal TextSlice(int length, Action<int, char[], int, int> copyTo, CancellationToken token)
         : this(new Chunks(length, copyTo, token), 0, length) { }
 
+    internal static TextSlice Prefix(int length, Action<int, char[], int, int> copyTo)
+    {
+        if (copyTo is null)
+            throw new ArgumentNullException(nameof(copyTo));
+        var unit = new char[1];
+        return new TextSlice(length, offset =>
+        {
+            lock (unit)
+            {
+                copyTo(offset, unit, 0, 1);
+                return unit[0];
+            }
+        });
+    }
+
     private sealed class Chunks
     {
         private const int Size = 4096;

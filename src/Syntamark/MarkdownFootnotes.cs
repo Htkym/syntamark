@@ -52,45 +52,42 @@ internal sealed class MarkdownFootnoteState
     }
 }
 
-public sealed class MarkdownFootnoteDefinition(MarkdownFootnoteDefinitionNode node, int offset)
+public sealed class MarkdownFootnoteDocument
 {
-    public string Label => node.Label;
-    public string NormalizedLabel => node.NormalizedLabel;
-    public int? Number => node.Number;
-    public bool IsDuplicate => node.IsDuplicate;
-    public SourceSpan RawSpan { get; } = new(checked(node.Span.Start + offset), node.Span.Length);
-    public SourceSpan LabelRawSpan { get; } = new(checked(node.LabelSpan.Start + offset), node.LabelSpan.Length);
-    public IReadOnlyList<SourceSpan> ContentRawSpans { get; } = Content(node, offset);
-
-    private static IReadOnlyList<SourceSpan> Content(MarkdownFootnoteDefinitionNode node, int offset)
+    private MarkdownFootnoteDocument(MarkdownAnalysisResult analysis, List<MarkdownFootnoteDefinitionNode> definitions,
+        List<MarkdownFootnoteReferenceNode> references)
     {
-        var spans = new SourceSpan[node.Children.Count];
-        for (var index = 0; index < spans.Length; index++)
-            spans[index] = new SourceSpan(checked(node.Children[index].Span.Start + offset), node.Children[index].Span.Length);
-        return Freeze.Owned(spans);
+        Analysis = analysis;
+        Definitions = Freeze.Owned(definitions);
+        References = Freeze.Owned(references);
     }
-}
 
-public sealed class MarkdownFootnoteReference(MarkdownFootnoteReferenceNode node, int offset)
-{
-    public string Label => node.Label;
-    public string NormalizedLabel => node.NormalizedLabel;
-    public int? Number => node.Number;
-    public int Occurrence => node.Occurrence;
-    public bool IsResolved => node.Number.HasValue;
-    public SourceSpan RawSpan { get; } = new(checked(node.Span.Start + offset), node.Span.Length);
-    public SourceSpan LabelRawSpan { get; } = new(checked(node.LabelSpan.Start + offset), node.LabelSpan.Length);
-}
+    public bool IsEnabled => (Analysis.Document.Features & MarkdownFeatures.Footnotes) != 0;
+    public MarkdownAnalysisResult Analysis { get; }
+    public IReadOnlyList<MarkdownFootnoteDefinitionNode> Definitions { get; }
+    public IReadOnlyList<MarkdownFootnoteReferenceNode> References { get; }
 
-public sealed class MarkdownFootnoteDocument(MarkdownAnalysisResult analysis, IReadOnlyList<MarkdownFootnoteDefinition> definitions,
-    IReadOnlyList<MarkdownFootnoteReference> references)
-{
-    public bool IsEnabled => Analysis.Document.Features.HasFlag(MarkdownFeatures.Footnotes);
-    public static MarkdownFootnoteDocument FromAnalysis(MarkdownAnalysisResult analysis, CancellationToken cancellationToken = default) =>
-        MarkdownFootnotes.FromAnalysis(analysis, cancellationToken);
-    public MarkdownAnalysisResult Analysis { get; } = analysis;
-    public IReadOnlyList<MarkdownFootnoteDefinition> Definitions { get; } = Freeze.Owned(definitions);
-    public IReadOnlyList<MarkdownFootnoteReference> References { get; } = Freeze.Owned(references);
+    public static MarkdownFootnoteDocument FromAnalysis(MarkdownAnalysisResult analysis, CancellationToken cancellationToken = default)
+    {
+        if (analysis is null)
+            throw new ArgumentNullException(nameof(analysis));
+        if ((analysis.RequestedParts & MarkdownAnalysisParts.Syntax) == 0)
+            throw new ArgumentException("Footnotes require a syntax tree. Request MarkdownAnalysisParts.Syntax.", nameof(analysis));
+        cancellationToken.ThrowIfCancellationRequested();
+        var definitions = new List<MarkdownFootnoteDefinitionNode>();
+        var references = new List<MarkdownFootnoteReferenceNode>();
+        if (analysis.Root is { } root && (analysis.Document.Features & MarkdownFeatures.Footnotes) != 0)
+        {
+            foreach (var node in root.DescendantsAndSelf(cancellationToken))
+            {
+                if (node is MarkdownFootnoteDefinitionNode definition)
+                    definitions.Add(definition);
+                else if (node is MarkdownFootnoteReferenceNode reference)
+                    references.Add(reference);
+            }
+        }
+        return new(analysis, definitions, references);
+    }
 }
 
 internal static class MarkdownFootnotes
@@ -121,65 +118,6 @@ internal static class MarkdownFootnotes
             return true;
         }
         return false;
-    }
-
-    internal static MarkdownFootnoteDocument Analyze(string raw, string scopeId, string sourceId, string? sourceVersion,
-        MarkdownParseOptions options, CancellationToken cancellationToken)
-    {
-        var analysis = MarkdownParser.Analyze(raw, MarkdownAnalysisParts.All, scopeId, sourceId,
-            sourceVersion, options, cancellationToken);
-        return FromAnalysis(analysis, cancellationToken);
-    }
-
-    internal static MarkdownFootnoteDocument FromAnalysis(MarkdownAnalysisResult analysis, CancellationToken cancellationToken)
-    {
-        if (analysis.Blocks is null)
-            return new MarkdownFootnoteDocument(analysis, Freeze.Empty<MarkdownFootnoteDefinition>(), Freeze.Empty<MarkdownFootnoteReference>());
-        var definitions = new List<MarkdownFootnoteDefinition>();
-        var references = new List<MarkdownFootnoteReference>();
-        const int offset = 0;
-        var pending = new Stack<MarkdownBlock>();
-        for (var index = analysis.Blocks.Count - 1; index >= 0; index--)
-            pending.Push(analysis.Blocks[index]);
-        while (pending.Count != 0)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var block = pending.Pop();
-            IReadOnlyList<MarkdownBlock>? children = block switch
-            {
-                MarkdownFootnoteDefinitionNode definition => definition.Children,
-                MarkdownQuoteNode quote => quote.Children,
-                MarkdownDirectiveNode directive => directive.Children,
-                MarkdownAdmonitionNode admonition => admonition.Children,
-                _ => null,
-            };
-            if (block is MarkdownFootnoteDefinitionNode footnote)
-                definitions.Add(new MarkdownFootnoteDefinition(footnote, offset));
-            if (block is MarkdownListNode list)
-                for (var item = list.Items.Count - 1; item >= 0; item--)
-                    for (var index = list.Items[item].Children.Count - 1; index >= 0; index--)
-                        pending.Push(list.Items[item].Children[index]);
-            if (children is not null)
-                for (var index = children.Count - 1; index >= 0; index--)
-                    pending.Push(children[index]);
-            if (block is MarkdownParagraphNode paragraph)
-                Collect(paragraph.Inlines);
-            else if (block is MarkdownHeadingNode heading)
-                Collect(heading.Inlines);
-            else if (block is MarkdownTableNode table)
-                foreach (var row in table.Rows)
-                    foreach (var cell in row)
-                        Collect(cell);
-        }
-        references.Sort(static (left, right) => left.RawSpan.Start.CompareTo(right.RawSpan.Start));
-        return new MarkdownFootnoteDocument(analysis, definitions, references);
-
-        void Collect(IReadOnlyList<MarkdownInline> inlines)
-        {
-            foreach (var (node, exit) in MarkdownInline.Walk(inlines, cancellationToken: cancellationToken))
-                if (!exit && node is MarkdownFootnoteReferenceNode reference)
-                    references.Add(new MarkdownFootnoteReference(reference, offset));
-        }
     }
 }
 

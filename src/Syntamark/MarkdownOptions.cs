@@ -190,7 +190,8 @@ internal sealed class ParseContext(MarkdownParseOptions options, CancellationTok
     internal bool CaptureUnsupportedSyntax { get; set; }
     internal System.Collections.Generic.List<MarkdownLink> Definitions { get; } = new();
     internal MarkdownFrontMatterEnvelope? Header { get; set; }
-    internal MarkdownFootnoteState Footnotes => field ??= new();
+    internal MarkdownFootnoteState? ActiveFootnotes { get; private set; }
+    internal MarkdownFootnoteState Footnotes => ActiveFootnotes ??= new();
     internal MarkdownAnalysisParts Parts { get; init; } = MarkdownAnalysisParts.All;
     internal bool Wants(MarkdownAnalysisParts parts) => (Parts & parts) != 0;
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]

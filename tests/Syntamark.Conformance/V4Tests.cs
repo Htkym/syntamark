@@ -130,6 +130,11 @@ public sealed class V4Tests
             "docs", "prefix", options: Docs, cancellationToken: Token);
         Assert.Equal(MarkdownFrontMatterState.Parsed, selected.FrontMatter!.State);
         Assert.Null(selected.TextHash);
+        var envelope = MarkdownParser.ScanFrontMatter(1_500_000, header.CopyTo, Docs, Token);
+        var chunked = MarkdownParser.Analyze(1_500_000, header.CopyTo, MarkdownAnalysisParts.FrontMatter,
+            "docs", "chunks", options: Docs, cancellationToken: Token);
+        Assert.Equal(header.Length, envelope.BodySpan!.Value.Start);
+        Assert.Equal(selected.FrontMatter!.Root!.Entries[0].Value.RawSpan, chunked.FrontMatter!.Root!.Entries[0].Value.RawSpan);
     }
 
     [Fact]

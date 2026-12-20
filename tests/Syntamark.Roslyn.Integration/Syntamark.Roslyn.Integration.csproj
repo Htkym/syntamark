@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup Condition="'$(SyntamarkCandidateVersion)' != ''">
-    <NuGetLockFilePath>obj/candidate.packages.lock.json</NuGetLockFilePath>
+    <NuGetLockFilePath>$(MSBuildProjectExtensionsPath)candidate.packages.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../samples/Syntamark.Roslyn/Syntamark.Roslyn.csproj" />

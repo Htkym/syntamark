@@ -7,7 +7,7 @@
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <NoWarn>$(NoWarn);RS1004;RS2008</NoWarn>
-    <NuGetLockFilePath Condition="'$(SyntamarkCandidateVersion)' != ''">obj/candidate.packages.lock.json</NuGetLockFilePath>
+    <NuGetLockFilePath Condition="'$(SyntamarkCandidateVersion)' != ''">$(MSBuildProjectExtensionsPath)candidate.packages.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Condition="'$(SyntamarkCandidateVersion)' != ''" Include="Syntamark" Version="[$(SyntamarkCandidateVersion)]" PrivateAssets="all" />

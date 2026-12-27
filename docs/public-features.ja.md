@@ -23,6 +23,8 @@ Markdown 文書には `scopeId` と `sourceId` を指定します。どちらも
 
 文法は `MarkdownParseOptions` で選びます。既定値は CommonMark 0.31.2 に対応する `MarkdownProfile.CommonMark` です。`MarkdownProfile.Documentation` は文書向けの拡張をすべて有効にします。必要な拡張を絞る場合は `features` に使う機能をすべて指定してください。[プロファイルと各機能](profile-design.md) に組み合わせの例があります。
 
+`GitHubAlerts` を有効にすると、引用の先頭行で[アラートのタイトル](profile-design.md#アラートのタイトル)と折りたたみ記号を使えます。
+
 `Analyze` で各項目をまとめて取得するときは `MarkdownAnalysisParts.AllFacts`、構文木も必要なときは `All` を指定します。未対応の構文候補を調べるには `UnsupportedSyntax` の追加が必要です。各項目の `GetAvailability` を確認すると、未要求の項目と、要求した結果が空だった項目を区別できます。
 
 索引を作る場合は `Analyze` に `AllFacts` を渡すと、コードと所属先を一度に取得できます。構文木をたどるには `Syntax` を加えるか `ParseWithSyntax` を使ってください。`TextRegions` を指定すると、公開の `Root` を要求しなくても散文抽出用の構造が残ります。[選択解析の手順](selective-analysis.ja.md) に用途別の指定例があります。

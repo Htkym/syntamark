@@ -81,6 +81,35 @@ public sealed class V4Tests
         }
     }
 
+    [Theory]
+    [InlineData("[!WARNING] Deprecated", "warning", "Deprecated")]
+    [InlineData("[!NOTE]+ Title", "note", "Title")]
+    [InlineData("  [!Info]-\t A &amp; B\\!  ", "info", "A & B!")]
+    [InlineData("[!TIP]", "tip", "tip")]
+    [InlineData("[!DANGER]-", "danger", "danger")]
+    public void AlertHeadersArePlainTitles(string header, string name, string title)
+    {
+        var raw = $"> {header}\n> [body](guide.md)\n";
+        var result = MarkdownParser.ParseWithSyntax(raw, "docs", "alert", options: Docs, cancellationToken: Token);
+        var alert = Assert.IsType<MarkdownAdmonitionNode>(Assert.Single(result.Root!.Children));
+        Assert.Equal(name, alert.Name);
+        Assert.Equal(title, alert.Title);
+        Assert.Equal("guide.md", Assert.Single(result.Facts.Links).Target);
+        var standard = MarkdownParser.ParseWithSyntax(raw, "docs", "quote", cancellationToken: Token);
+        Assert.IsType<MarkdownQuoteNode>(Assert.Single(standard.Root!.Children));
+    }
+
+    [Theory]
+    [InlineData("[!WARNING]x")]
+    [InlineData("[!TIP]++ Title")]
+    [InlineData("[!OTHER] Title")]
+    [InlineData("body\n> [!NOTE] Title")]
+    public void OrdinaryQuotesKeepTheirContents(string header)
+    {
+        var result = MarkdownParser.ParseWithSyntax($"> {header}\n", "docs", "quote", options: Docs, cancellationToken: Token);
+        Assert.IsType<MarkdownQuoteNode>(Assert.Single(result.Root!.Children));
+    }
+
     [Fact]
     public void SyntaxAndSelectedAnalysisAgreeOnNormalizedContent()
     {

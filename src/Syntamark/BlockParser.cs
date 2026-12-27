@@ -1291,11 +1291,12 @@ internal static partial class BlockParser
             }
 
             var end = RawEnd(Lines[endLine]);
-            if (context?.Options.Has(MarkdownFeatures.GitHubAlerts) == true && content.Count > 0 && TryParseAlertTag(content[0].Text, out var kind))
+            if (context?.Options.Has(MarkdownFeatures.GitHubAlerts) == true && content.Count > 0 &&
+                TryParseAlertTag(content[0].Text, out var kind, out var title))
             {
                 var children = new Parser(content, cancellationToken, resolveInlines: Resolve, references: References, context: context)
                     .ParseRange(1, content.Count, depth + 1);
-                block = new MarkdownAdmonitionNode(kind, Directives.DefaultTitle(kind), children.AsReadOnly(), ContainerSpan(start, end, children));
+                block = new MarkdownAdmonitionNode(kind, title, children.AsReadOnly(), ContainerSpan(start, end, children));
                 return true;
             }
 
@@ -1305,19 +1306,28 @@ internal static partial class BlockParser
             return true;
         }
 
-        private bool TryParseAlertTag(TextSlice text, out string kind)
+        private bool TryParseAlertTag(TextSlice text, out string kind, out string title)
         {
             context?.Scan(text.Length);
-            kind = string.Empty;
+            kind = title = string.Empty;
             if (!text.Contains('!'))
                 return false;
-            var trimmed = text.ToString().Trim();
-            if (trimmed.Length < 4 || !trimmed.StartsWith("[!", StringComparison.Ordinal) || !trimmed.EndsWith(']'))
-            {
+            var header = text.ToString().TrimStart();
+            if (!header.StartsWith("[!", StringComparison.Ordinal))
                 return false;
-            }
+            var close = header.IndexOf(']');
+            if (close < 3 || !Directives.TryParseAlertName(header[2..close], out kind))
+                return false;
 
-            return Directives.TryParseAlertName(trimmed[2..^1], out kind);
+            var start = close + 1;
+            if (start < header.Length && header[start] is '+' or '-')
+                start++;
+            if (start < header.Length && header[start] is not (' ' or '\t'))
+                return false;
+
+            var label = header[start..].Trim();
+            title = label.Length == 0 ? Directives.DefaultTitle(kind) : InlineParser.DecodeEscapesAndEntities(label, context);
+            return true;
         }
 
         internal readonly record struct ListMarker(bool Ordered, int Number, int IndentChars, int ContentChars, int ContentColumns)

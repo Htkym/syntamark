@@ -37,6 +37,22 @@ Console.WriteLine(doc.Features);
 
 出力は `Tables, TaskLists` です。拡張を 1 つでも有効にすると `ProfileId` は `syntamark/4` になります。実際に選んだ機能は `Features` で確認してください。同じプロファイルでも拡張の組み合わせは変わるため、キャッシュには `OptionsHash` も使います。
 
+## アラートのタイトル
+
+`GitHubAlerts` を有効にすると、引用の先頭行で `[!NOTE]`、`[!TIP]`、`[!INFO]`、`[!WARNING]`、`[!DANGER]`、`[!CAUTION]`、`[!IMPORTANT]` を使えます。大文字と小文字は区別しません。
+
+```markdown
+> [!WARNING] 廃止予定
+> 新しいエンドポイントを使ってください。
+
+> [!NOTE]+ Limits &amp; quotas
+> 1 日の上限を確認してください。
+```
+
+タイトルは `MarkdownAdmonitionNode.Title` で取得できます。パーサーはエスケープと文字参照を元の文字に戻すので、2 番目の例では `Limits & quotas` が返ります。先頭行は本文やリンク一覧に含まれません。
+
+`]` の直後には折りたたみ記号の `+` または `-` を 1 つ付けられます。開閉状態は保存しません。タイトルの前には空白かタブが必要です。タイトルを省略した `[!TIP]` の場合は `tip` が返ります。`[!WARNING]x` で始まる引用は通常の引用として扱います。
+
 ## フロントマターと本文を分ける
 
 `ScanFrontMatter` が既定で調べるのは文書向けの文法で認識した区切りと範囲です。YAML の値も必要な場合は `Analyze` に `MarkdownAnalysisParts.FrontMatter` を渡し、対応する文法を明示してください。`MarkdownInputKind.Body` を指定すると、先頭も本文として扱います。

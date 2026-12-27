@@ -31,6 +31,22 @@ The output is `Tables, TaskLists`. Any nonempty mask selects the `syntamark/4` p
 
 See the [flag reference](public-features.md) and [profile data](../src/Syntamark/Contracts/markdown-profile.json). The [CommonMark conformance results](commonmark-support.en.md) cover the default preset.
 
+## Alert titles
+
+With `GitHubAlerts` enabled, start the first line of a quote with `[!NOTE]`, `[!TIP]`, `[!INFO]`, `[!WARNING]`, `[!DANGER]`, `[!CAUTION]` or `[!IMPORTANT]`. Names are case-insensitive.
+
+```markdown
+> [!WARNING] Deprecated
+> Use the new endpoint.
+
+> [!NOTE]+ Limits &amp; quotas
+> Check the daily limit.
+```
+
+Read `MarkdownAdmonitionNode.Title` for the plain text. The second example returns `Limits & quotas`. The parser decodes escapes and HTML entities and keeps the header out of the body and link list.
+
+A single `+` or `-` can follow `]` immediately. The parser consumes the marker without storing a folding state. Separate the title with a space or tab. Without a title, `[!TIP]` yields `tip`. A quote starting with `[!WARNING]x` stays a quote.
+
 ## Distinguish a document from a body
 
 `ScanFrontMatter` uses the documentation preset by default. It finds delimiters. For parsed values use `Analyze` with `MarkdownAnalysisParts.FrontMatter` and a grammar that enables the feature.

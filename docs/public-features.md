@@ -29,7 +29,7 @@ The parser accepts strings or a length and an indexer or `CopyTo` callback. On .
 | `TaskLists` | Checked and unchecked list items |
 | `Strikethrough` | Struck text |
 | `Autolinks` | Bare `http://`, `https://` and `www.` links |
-| `GitHubAlerts` | Recognized alert markers inside block quotes |
+| `GitHubAlerts` | [Alert titles](profile-design.en.md#alert-titles) on the first line of a quote, with optional `+` or `-` |
 | `Footnotes` | Footnote definitions and references |
 | `Directives` | Fenced containers and attributes |
 | `Math` | Inline and block math |

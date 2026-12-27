@@ -11,7 +11,7 @@ public enum MarkdownInputKind { Document, Body }
 
 public static class SyntamarkInfo
 {
-    public const string ParserVersion = "4.0.1";
+    public const string ParserVersion = "4.0.2";
 }
 
 public static class MarkdownProfile

@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md) | 日本語
 
+## v4.0.2
+
+`GitHubAlerts` を有効にすると、`> [!WARNING] Deprecated` の `Deprecated` が `MarkdownAdmonitionNode.Title` に入ります。マーカーの直後に `+` または `-` を 1 つ付ける書き方にも対応しました。[アラートのタイトル](docs/profile-design.md#アラートのタイトル)に例があります。
+
 ## v4.0.1
 
 GitHub と NuGet パッケージで [英語版 README](README.md) を既定にしました。[日本語版](README.ja.md) と [AI 向けの索引](llms.txt) からも同じ使用例を参照できます。解析動作と公開 API に変更はありません。パーサーが返すバージョンは `4.0.1` です。

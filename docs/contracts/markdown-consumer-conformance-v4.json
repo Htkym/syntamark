@@ -1,5 +1,5 @@
 {
-  "parserVersion": "4.0.1",
+  "parserVersion": "4.0.2",
   "contractVersion": "4.0",
   "entryPoint": "MarkdownParser.Parse",
   "scopeId": "docs",

@@ -2,6 +2,10 @@
 
 English | [日本語](CHANGELOG.ja.md)
 
+## v4.0.2
+
+With `GitHubAlerts` enabled, `> [!WARNING] Deprecated` now sets `MarkdownAdmonitionNode.Title` to `Deprecated`. The parser also accepts a single `+` or `-` after the marker. See [alert titles](docs/profile-design.en.md#alert-titles).
+
 ## v4.0.1
 
 GitHub and the NuGet package now open the [English README](README.md) by default. The [Japanese guide](README.ja.md) and [AI index](llms.txt) link to the same examples. Parsing behavior and the public API are unchanged. The parser reports version `4.0.1`.

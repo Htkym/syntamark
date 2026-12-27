@@ -1,7 +1,7 @@
 {
-  "sourceRevision": "f22f7e83bfac02dc734a59f8e70f3dfb773de8bd",
+  "sourceRevision": "5bea2a0dcae1c769031d8d0b4c1465787e095849",
   "verification": "Local checks of the release revision. Verify the corresponding main push before publication.",
-  "previousMainline": "ee67ed64879d7b992a4fcfd1ab9d6993f06b0126",
+  "previousMainline": "e7146561a5e7bbcbb110e6bef3cd26b910257728",
   "sdk": "11.0.100",
   "csCheck": "5.0.2",
   "formal": {
@@ -10,18 +10,18 @@
     "skipped": 0
   },
   "suites": {
-    "passed": 1476,
+    "passed": 1494,
     "failed": 0,
     "skipped": 0
   },
   "objects": {
-    "src/Syntamark": "3413b7c846c5b01595d33706a56d0f015350e157",
+    "src/Syntamark": "20f62c4b0dd49a0e9f7f7f27b8491da600f91e45",
     "docs/safety.md": "bbc20ddfa3cc532305c645d047e960e13a25e422",
     "global.json": "269797b2bbf6a2a4ec2a1598579db3d80eee7c2b",
     "Directory.Build.props": "ef30254358686ca946820740c70c1db7188ae6c4",
     "eng/Verify-Formal.ps1": "c5dd0ac7d9905dbc76fada0f31224ddcbf45439e",
     "tests/Syntamark.Safety": "61d004759e6f23d8bc8da5b38a187d4b35d8f258",
-    "tests/Syntamark.Conformance": "3e3e4f18044f6e2f140dc4a44ce1d03ddbbe844d",
+    "tests/Syntamark.Conformance": "1b309fa54af2413a31f08af38bc61486f47e8818",
     "tests/SourceAssertions.cs": "ac265212fd61033fb0349aaf550118ea7b7709cf",
     "tests/CommonMarkExample.cs": "2f2062ea0ce06beb15173200c96d40b9cd9a341f",
     "tests/Fixtures/CommonMark/0.31.2": "307aa84561297c5664ec6c331c6808d6a6f02465",

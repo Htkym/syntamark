@@ -1,10 +1,13 @@
 # Syntamark 4
 
-> Dependency-free C# Markdown parser for .NET with a CommonMark AST, YAML front matter and UTF-16 source maps. NuGet package `Syntamark` 4.0.2, namespace `Syntamark`, target frameworks `netstandard2.0`, `net10.0`, `net11.0`.
+> Dependency-free C# Markdown parser for .NET with a CommonMark AST, YAML front matter and UTF-16 source maps. NuGet package `Syntamark` 4.1.0, namespace `Syntamark`, target frameworks `netstandard2.0`, `net10.0`, `net11.0`.
 
-Pass original Markdown, a scope ID and a source ID. Use `MarkdownParser.Parse` for facts or `MarkdownParser.ParseWithSyntax` for a public tree. For YAML headers and documentation extensions, pass `new MarkdownParseOptions(profileId: MarkdownProfile.Documentation)`. The default document grammar is CommonMark 0.31.2.
+- Default to CommonMark 0.31.2. Select `MarkdownProfile.Documentation` for YAML, footnotes and document extensions.
+- Use `MarkdownParser.Analyze` with the required parts. Request `Syntax` when walking nodes.
+- Check `Status`, `Coverage` and `Diagnostics` before relying on a result.
+- Check `Map(...).Precision` and every UTF-16 fragment against the current snapshot before editing.
 
-Offsets are zero-based UTF-16 code units in the original snapshot. Check `Status`, `Coverage`, `Diagnostics` and mapping precision before edits. Parse a fresh snapshot after a change.
+Pass OKF source IDs as `ExternalFootnoteLabels` (ordinal). Use `MarkdownFence.MapContentSpan` for offsets in decoded code, including nested lists and quotes.
 
 ## Start here
 
@@ -30,4 +33,4 @@ Offsets are zero-based UTF-16 code units in the original snapshot. Check `Status
 - [CommonMark 0.31.2](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/commonmark-support.en.md) How the 652 specification examples are checked.
 - [Performance](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/performance.md) Measured workloads, limitations and reproduction commands.
 - [Bounded checks](https://raw.githubusercontent.com/Htkym/syntamark/main/docs/formal-verification.md) Resource thresholds, generated inputs and failure replay.
-- [Release notes](https://raw.githubusercontent.com/Htkym/syntamark/main/CHANGELOG.md) Changes in 4.0.2 and migration notes for 4.0.0.
+- [Release notes](https://raw.githubusercontent.com/Htkym/syntamark/main/CHANGELOG.md) Changes in 4.1.0 and migration notes for 4.0.0.

@@ -8,7 +8,24 @@ Choose the runner by the question you need to answer. The [performance report](.
 | How fast can both parsers extract equivalent values? | `Run.ps1` | Matching facts and Roslyn positions on common fixtures |
 | How do selective queries compare? | `--requested-common` | Headings, links and fences only |
 
-## Measure the v4 workloads
+## Run the .NET 10 and .NET 11 comparisons
+
+Build the current parser and the comparison runner with the .NET 11 SDK. Install both runtimes. From the repository root, use a fresh output directory for each set of results.
+
+~~~powershell
+$env:DOTNET_TieredCompilation = '0'
+dotnet build benchmarks/Syntamark.Comparison -c Release
+foreach ($tfm in 'net10.0', 'net11.0') {
+    foreach ($run in 1..3) {
+        dotnet "benchmarks/Syntamark.Comparison/bin/Release/$tfm/Syntamark.Comparison.dll" --proposal ".local/comparison/$tfm-$run.json"
+        if ($LASTEXITCODE) { throw "Comparison failed for $tfm" }
+    }
+}
+~~~
+
+The mixed HTML workload checks opaque regions, decoded link destinations, titles and the UTF-8 hash. It expects one LMD006 diagnostic. Use the median of the three process medians for each row.
+
+## Compare with v3
 
 Use a checkout that contains the v3 commit `41d47084b7bf20dccafce107601fecc272a04ca6`.
 Run the command from the repository root with PowerShell 7 and the .NET 11 SDK.
@@ -37,7 +54,7 @@ Markdig uses `UseAdvancedExtensions()` and `UsePreciseSourceLocation()`.
 The guides include YAML, headings, ordered and unordered lists, block quotes, fences, inline code, images, tables and references.
 The design document contains 242 groups with headings, inline code, links and JSON fences. Editing happens before timing.
 
-Preflight rejects incomplete parses and diagnostics. It checks selected heading and link values against full parses.
+Preflight rejects incomplete guide parses and unexpected diagnostics. It checks selected heading and link values against full parses.
 It also checks raw UTF-16 ranges for every query in the map workload. Each query points to one `&amp;` token.
 
 ### Interpret the report

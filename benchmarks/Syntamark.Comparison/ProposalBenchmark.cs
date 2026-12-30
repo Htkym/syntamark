@@ -70,6 +70,13 @@ internal static class ProposalBenchmark
         Add("Guides.ScanFrontMatter.v3", page => V3.MarkdownParser.ScanFrontMatter(page));
         Add("Design.Parse.v3", page => V3.MarkdownParser.Parse(page, Scope, Id), true);
 #endif
+        var escaped = string.Concat(Enumerable.Repeat("<DIV>\n\n[link](a&amp;b\\*c \"&#65;\")\n\n", 128));
+        var decoded = Parse(escaped);
+        Require(decoded.Status == MarkdownParseStatus.Complete && decoded.Diagnostics is [{ Id: "LMD006" }]
+            && decoded.Coverage.UnprojectedRegions.Count(r => r.Kind == "rawHtmlBlock") == 128, "Opaque HTML blocks");
+        Require(decoded.Links.Count == 128 && decoded.Links.All(link => link is { Target: "a&b*c", Title: "A" })
+            && decoded.TextHash == Hash(escaped), "Escapes and UTF-8 hash");
+        cases.Add(new Workload("Escapes.Html.Hash.v4", 40, () => Sink.Value = Parse(escaped).TextHash));
         Add("Guides.Parse.v4", Parse);
         Add("Guides.AST.v4", page => MarkdownParser.ParseWithSyntax(page, Scope, Id, options: Options));
         Add("Guides.FrontOnly.v4", page => MarkdownParser.Analyze(page, MarkdownAnalysisParts.FrontMatter, Scope, Id, options: Options));
@@ -105,7 +112,7 @@ internal static class ProposalBenchmark
             order = "Ascending workload names on odd measured rounds and descending on even rounds.",
             retention = "One result at a time, no forced collections.",
             middleGuideUtf16 = middle.Length,
-            validation = "Complete preflight parses, zero diagnostics, matched selected headings and links, verified source offsets.",
+            validation = "Complete preflight parses, expected LMD006 for opaque HTML only, matched selected headings and links, verified source offsets.",
             v4 = Identity(typeof(MarkdownParser).Assembly, large.ProfileId),
 #if SYNTAMARK_V3
             v3 = Identity(typeof(V3.MarkdownParser).Assembly, baseline.ProfileId),

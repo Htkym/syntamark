@@ -45,14 +45,33 @@ internal static class InlineParser
     internal static string DecodeEscapesAndEntities(string value, ParseContext? context)
     {
         context?.Scan(value.Length);
-        if (value.IndexOf('&') < 0 && value.IndexOf('\\') < 0)
-            return value;
-        return EscapesAndEntities.Replace(value,
-            match => match.Groups[1].Success ? match.Groups[1].Value : CommonMarkEntities.Decode(match.Value));
+        StringBuilder? result = null;
+        var start = 0;
+        for (var i = 0; i < value.Length - 1; i++)
+        {
+#if !NETSTANDARD2_0
+            var next = value.AsSpan(i).IndexOfAny('&', '\\');
+            if (next < 0 || (i += next) == value.Length - 1)
+                break;
+#endif
+            if (value[i] == '\\' && Characters.IsAsciiPunctuation(value[i + 1]))
+            {
+                (result ??= new(value.Length)).Append(value, start, i - start).Append(value[++i]);
+            }
+            else if (value[i] == '&')
+            {
+                var end = value.IndexOf(';', i + 1, Math.Min(33, value.Length - i - 1));
+                if (end < 0 || CommonMarkEntities.TryDecode(value, i, end - i + 1) is not { } decoded)
+                    continue;
+                (result ??= new(value.Length)).Append(value, start, i - start).Append(decoded);
+                i = end;
+            }
+            else
+                continue;
+            start = i + 1;
+        }
+        return result is null ? value : result.Append(value, start, value.Length - start).ToString();
     }
-
-    private static readonly System.Text.RegularExpressions.Regex EscapesAndEntities = new(
-        """\\([!"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])|&(?:\#[xX][0-9a-fA-F]{1,6}|\#[0-9]{1,7}|[a-zA-Z][a-zA-Z0-9]{1,31});""");
 
     public static List<MarkdownInline> Parse(
         TextSlice text,

@@ -1,11 +1,19 @@
 using System;
+#if NETSTANDARD2_0
 using System.Collections.Generic;
+#else
+using System.Collections.Frozen;
+#endif
 
 namespace Syntamark;
 
 internal static class CommonMarkHtml
 {
+#if NETSTANDARD2_0
     private static readonly HashSet<string> BlockTags = new(StringComparer.OrdinalIgnoreCase)
+#else
+    private static readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> BlockTags = new string[]
+#endif
     {
         "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption", "center",
         "col", "colgroup", "dd", "details", "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption",
@@ -13,7 +21,11 @@ internal static class CommonMarkHtml
         "header", "hr", "html", "iframe", "legend", "li", "link", "main", "menu", "menuitem", "nav",
         "noframes", "ol", "optgroup", "option", "p", "param", "search", "section", "summary", "table",
         "tbody", "td", "tfoot", "th", "thead", "title", "tr", "track", "ul",
+#if NETSTANDARD2_0
     };
+#else
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase).GetAlternateLookup<ReadOnlySpan<char>>();
+#endif
 
     internal static int BlockKind(string text, int start, ParseContext? context = null)
     {
@@ -39,13 +51,18 @@ internal static class CommonMarkHtml
         }
         if (cursor == nameStart)
             return 0;
+#if NETSTANDARD2_0
         var name = text.Substring(nameStart, cursor - nameStart);
+#else
+        var name = text.AsSpan(nameStart, cursor - nameStart);
+#endif
+        var raw = RawTextTag(name);
         var boundary = cursor == text.Length || text[cursor] is ' ' or '\t' or '>';
-        if (!closing && RawTextTag(name) && boundary)
+        if (!closing && raw && boundary)
             return 1;
         if (BlockTags.Contains(name) && (boundary || Starts(text, cursor, "/>")))
             return 6;
-        if ((!RawTextTag(name) || closing) && TryReadTag(text, start, out var length, context))
+        if ((!raw || closing) && TryReadTag(text, start, out var length, context))
         {
             var end = start + length;
             while (end < text.Length && text[end] is ' ' or '\t')
@@ -223,7 +240,12 @@ internal static class CommonMarkHtml
         return true;
     }
 
-    private static bool RawTextTag(string name) => name.Equals("pre", StringComparison.OrdinalIgnoreCase)
+#if NETSTANDARD2_0
+    private static bool RawTextTag(string name) =>
+#else
+    private static bool RawTextTag(ReadOnlySpan<char> name) =>
+#endif
+        name.Equals("pre", StringComparison.OrdinalIgnoreCase)
         || name.Equals("script", StringComparison.OrdinalIgnoreCase) || name.Equals("style", StringComparison.OrdinalIgnoreCase)
         || name.Equals("textarea", StringComparison.OrdinalIgnoreCase);
     private static bool Starts(TextSlice text, int start, string value) => start >= 0 && start <= text.Length - value.Length

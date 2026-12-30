@@ -1,4 +1,9 @@
 .local/
+.agents/
+.codex/
+.sharpdeps/
+.yomiyasu/
+TestResults/
 **/bin/
 **/obj/
 benchmarks/**/measurements.json

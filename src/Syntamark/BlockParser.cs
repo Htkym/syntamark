@@ -79,6 +79,7 @@ internal static partial class BlockParser
 
     private static void SplitLines(TextSlice text, ParseContext context, int start, LineBuffer lines)
     {
+        var hasNull = text.Contains('\0');
         while (start < text.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -96,7 +97,7 @@ internal static partial class BlockParser
                     end++;
             }
             var value = text[start..end];
-            if (value.Contains('\0'))
+            if (hasNull && value.Contains('\0'))
                 value = value.ToString().Replace('\0', '\uFFFD');
             var ending = end == text.Length ? "" : text[end] == '\n' ? "\n"
                 : end + 1 < text.Length && text[end + 1] == '\n' ? "\r\n" : "\r";

@@ -39,14 +39,14 @@ internal sealed class MarkdownFootnoteState
     {
         if (!bindings.TryGetValue(normalized, out var binding))
             bindings.Add(normalized, binding = new MarkdownFootnoteBinding());
-        if (!binding.Defined)
+        if (!binding.Defined && !context.Options.HasExternalLabel(label))
         {
             context.Emit();
             Diagnostics.Add(new MarkdownDiagnostic("LMD031", MarkdownDiagnosticSeverity.Warning,
                 "A footnote reference has no definition.", new SourceSpan(labelSpan.Start, labelSpan.Length),
                 "footnote", "unresolvedFootnote"));
         }
-        else if (!binding.Number.HasValue)
+        else if (binding.Defined && !binding.Number.HasValue)
             binding.Number = ++numbers;
         return new MarkdownFootnoteReferenceNode(label, normalized, binding.Number, ++binding.Occurrences, labelSpan, span);
     }

@@ -2,6 +2,7 @@ using System;
 #if !NETSTANDARD2_0
 using System.Buffers;
 #endif
+using System.Collections.Generic;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,7 +15,7 @@ public enum MarkdownInputKind { Document, Body }
 
 public static class SyntamarkInfo
 {
-    public const string ParserVersion = "4.0.2";
+    public const string ParserVersion = "4.1.0";
 }
 
 public static class MarkdownProfile
@@ -83,6 +84,25 @@ public sealed class MarkdownParseOptions
         FrontMatterRecovery = frontMatterRecovery;
         InputKind = inputKind;
     }
+    private readonly List<string>? externalLabels;
+    public IReadOnlyCollection<string>? ExternalFootnoteLabels
+    {
+        get => externalLabels?.AsReadOnly();
+        init
+        {
+            if (value is not { Count: > 0 })
+                return;
+            var labels = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var label in value)
+            {
+                if (string.IsNullOrEmpty(label) || ContentHash.InvalidUnicode(label, CancellationToken.None) >= 0)
+                    throw new ArgumentException("Expected nonempty Unicode footnote labels.", nameof(ExternalFootnoteLabels));
+                labels.Add(label);
+            }
+            externalLabels = new(labels);
+        }
+    }
+    internal bool HasExternalLabel(string label) => externalLabels?.BinarySearch(label, StringComparer.Ordinal) >= 0;
     public int MaxInputUtf16 { get; }
     public int MaxOutputItems { get; }
     public int MaxNestingDepth { get; }
@@ -120,6 +140,13 @@ public sealed class MarkdownParseOptions
                 + ",\"maxScanUnits\":" + MaxScanUnits.ToString(CultureInfo.InvariantCulture)
                 + ",\"optionsSchemaVersion\":" + OptionsSchemaVersion.ToString(CultureInfo.InvariantCulture)
                 + ",\"profileId\":\"" + ProfileId + "\"}");
+            if (externalLabels is not null)
+            {
+                var key = new StringBuilder(computed);
+                foreach (var label in externalLabels)
+                    key.Append(label.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(label);
+                computed = ContentHash.Compute(key.ToString());
+            }
             return Interlocked.CompareExchange(ref field, computed, null) ?? computed;
         }
     }

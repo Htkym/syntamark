@@ -10,8 +10,6 @@ namespace Syntamark;
 /// </remarks>
 internal static class CommonMarkEntities
 {
-    internal static string Decode(string token) => TryDecode(token, 0, token.Length) ?? token;
-
     internal static string? TryDecode(TextSlice text, int start, int length)
     {
         if (length < 4 || length > text.Length || (uint)start > (uint)(text.Length - length)

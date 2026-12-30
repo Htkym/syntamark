@@ -1,4 +1,7 @@
 using System;
+#if !NETSTANDARD2_0
+using System.Buffers;
+#endif
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -134,7 +137,21 @@ internal static class ContentHash
             result.Append(value.ToString("x2", CultureInfo.InvariantCulture));
         return result.ToString();
 #else
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+        byte[]? rented = null;
+        Span<byte> utf8 = text.Length <= 512 / 3 ? stackalloc byte[512]
+            : rented = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetByteCount(text));
+        try
+        {
+            var length = Encoding.UTF8.GetBytes(text, utf8);
+            Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
+            SHA256.HashData(utf8[..length], digest);
+            return Convert.ToHexStringLower(digest);
+        }
+        finally
+        {
+            if (rented is not null)
+                ArrayPool<byte>.Shared.Return(rented);
+        }
 #endif
     }
     internal static int InvalidUnicode(TextSlice text, CancellationToken cancellationToken, int? length = null)
@@ -183,7 +200,7 @@ internal sealed class ResourceLimit(string reason) : Exception(reason)
 
 internal sealed class ParseContext(MarkdownParseOptions options, CancellationToken cancellationToken)
 {
-    private long scanUnits;
+    private long remainingScanUnits = options.MaxScanUnits;
     private int outputItems;
     internal MarkdownParseOptions Options { get; } = options;
     internal CancellationToken CancellationToken { get; } = cancellationToken;
@@ -198,11 +215,13 @@ internal sealed class ParseContext(MarkdownParseOptions options, CancellationTok
     internal void Scan(long units = 1)
     {
         CancellationToken.ThrowIfCancellationRequested();
-        if (units < 0)
-            throw new ArgumentOutOfRangeException(nameof(units));
-        if (units > Options.MaxScanUnits - scanUnits)
+        if ((ulong)units > (ulong)remainingScanUnits)
+        {
+            if (units < 0)
+                throw new ArgumentOutOfRangeException(nameof(units));
             throw new ResourceLimit("scan");
-        scanUnits += units;
+        }
+        remainingScanUnits -= units;
     }
     internal string Inspect(string value)
     {

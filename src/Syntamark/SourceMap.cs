@@ -176,7 +176,7 @@ public sealed class SourceMap
             while (low < high)
             {
                 var mid = low + (high - low) / 2;
-                if (segments[mid].OutputSpan.End < work.Span.Start)
+                if (segments[mid].OutputSpan.End < work.Span.Start + (work.Span.Length == 0 ? 0 : 1))
                     low = mid + 1;
                 else
                     high = mid;
@@ -212,7 +212,11 @@ public sealed class SourceMap
                     }
                     originSpan = new SourceSpan(from == segment.OutputSpan.Start ? originSpan.Start : originSpan.End, 0);
                 }
-                local.Add((new SourceRange(segment.Origin.Source, originSpan), isAtomic));
+                if (!point && from == work.Span.Start && to == work.Span.End)
+                    local.Capacity = 1;
+                local.Add((originSpan == segment.Origin.Span ? segment.Origin : new SourceRange(segment.Origin.Source, originSpan), isAtomic));
+                if (!point && to == work.Span.End)
+                    break;
             }
             if (covered < work.Span.Length || local.Count == 0)
                 unknown = true;
@@ -238,7 +242,9 @@ public sealed class SourceMap
                         unknown = true;
                         continue;
                     }
-                    var path = new List<SourceSnapshot>(work.Path) { source };
+                    var path = new List<SourceSnapshot>(work.Path.Count + 1);
+                    path.AddRange(work.Path);
+                    path.Add(source);
                     pending.Push((previous, null, item.Origin.Span, item.Atomic, path));
                 }
                 else

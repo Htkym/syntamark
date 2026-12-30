@@ -12,10 +12,17 @@ public static class MarkdownSlug
             throw new ArgumentNullException(nameof(text));
         var title = text.Trim();
         var uppercase = false;
+        var spaces = false;
         System.Text.StringBuilder? builder = null;
         for (var i = 0; i < title.Length; i++)
         {
             var c = title[i];
+            if (c == ' ')
+            {
+                spaces = true;
+                builder?.Append('-');
+                continue;
+            }
             var category = char.GetUnicodeCategory(title, i);
             var width = char.IsSurrogatePair(title, i) ? 2 : 1;
             uppercase |= category is UnicodeCategory.UppercaseLetter or UnicodeCategory.TitlecaseLetter;
@@ -26,13 +33,11 @@ public static class MarkdownSlug
                 builder?.Append(title, i, width);
             else
             {
-                builder ??= new System.Text.StringBuilder(title, 0, i, title.Length);
-                if (c == ' ')
-                    builder.Append('-');
+                builder ??= new System.Text.StringBuilder(title, 0, i, title.Length).Replace(' ', '-');
             }
             i += width - 1;
         }
-        var slug = builder?.ToString() ?? title;
+        var slug = builder?.ToString() ?? (spaces ? title.Replace(' ', '-') : title);
         return uppercase ? slug.ToLowerInvariant() : slug;
     }
 

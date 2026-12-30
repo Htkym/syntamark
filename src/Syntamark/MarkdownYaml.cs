@@ -697,9 +697,9 @@ public static class YamlParser
             if (text.Length == 0)
                 projection = new MarkdownTextProjection(text, Freeze.Empty<MarkdownSourceSegment>());
             else if (linear && complete)
-                projection = new MarkdownTextProjection(text, new[] { new MarkdownSourceSegment(new SourceSpan(0, text.Length), new SourceSpan(start + 1, text.Length), MarkdownSegmentKind.Linear) });
+                projection = new MarkdownTextProjection(text, new SourceSpan(start + 1, text.Length), MarkdownSegmentKind.Linear);
             else
-                projection = new MarkdownTextProjection(text, new[] { new MarkdownSourceSegment(new SourceSpan(0, text.Length), span, MarkdownSegmentKind.Atomic) });
+                projection = new MarkdownTextProjection(text, span, MarkdownSegmentKind.Atomic);
             return new YamlNode(MarkdownYamlKind.Scalar, span, quote == '\'' ? YamlScalarStyle.SingleQuoted : YamlScalarStyle.DoubleQuoted,
                 YamlScalarKind.String, projection, Freeze.Empty<YamlNode>(), Freeze.Empty<YamlMappingEntry>(), complete);
         }
@@ -996,7 +996,7 @@ public static class YamlParser
             CheckScalar(value.Length, start);
             var span = new SourceSpan(start, end - start);
             var projection = linear && value.Length != 0
-                ? new MarkdownTextProjection(value, new[] { new MarkdownSourceSegment(new SourceSpan(0, value.Length), span, MarkdownSegmentKind.Linear) })
+                ? new MarkdownTextProjection(value, span, MarkdownSegmentKind.Linear)
                 : value.Length == 0 ? new MarkdownTextProjection(value, Freeze.Empty<MarkdownSourceSegment>()) : MarkdownSourceMapping.Unknown(value);
             return new YamlNode(MarkdownYamlKind.Scalar, span, style,
                 scalarKind ?? (style == YamlScalarStyle.Plain ? Resolve(value) : YamlScalarKind.String),

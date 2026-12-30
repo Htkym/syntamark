@@ -128,6 +128,18 @@ internal static class MarkdownFrontMatterScan
 
         int LineEnd(int cursor)
         {
+#if !NETSTANDARD2_0
+            if (raw.IsContiguous)
+            {
+                var limit = Math.Min(maxHeaderUtf16 ?? raw.Length, raw.Length);
+                var offset = raw.Span[cursor..limit].IndexOfAny('\r', '\n');
+                context?.Scan(offset < 0 ? limit - cursor : offset + 1);
+                if (offset >= 0)
+                    return cursor + offset;
+                HeaderBoundary(raw.Length);
+                return raw.Length;
+            }
+#endif
             while (cursor < raw.Length)
             {
                 HeaderBoundary(cursor + 1);

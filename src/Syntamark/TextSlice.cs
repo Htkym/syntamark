@@ -107,19 +107,23 @@ internal readonly struct TextSlice
 
     internal char this[int index]
     {
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
         get
         {
             if ((uint)index >= (uint)Length)
                 throw new ArgumentOutOfRangeException(nameof(index));
             var at = start + index;
-            if (source is string text)
-                return text[at];
-#if !NETSTANDARD2_0
-            if (source is ReadOnlyMemory<char> memory)
-                return memory.Span[at];
-#endif
-            return source is Chunks chunks ? chunks.At(at) : ((Func<int, char>)source)(at);
+            return source is string text ? text[at] : ReadAt(at);
         }
+    }
+
+    private char ReadAt(int at)
+    {
+#if !NETSTANDARD2_0
+        if (source is ReadOnlyMemory<char> memory)
+            return memory.Span[at];
+#endif
+        return source is Chunks chunks ? chunks.At(at) : ((Func<int, char>)source)(at);
     }
 
     public TextSlice Slice(int offset, int length)

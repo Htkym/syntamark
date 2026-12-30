@@ -228,6 +228,7 @@ public sealed class MarkdownFence
     public bool Closed { get; }
     public string? Info { get; }
     public MarkdownTextProjection Content { get; }
+    public MarkdownMappingResult MapContentSpan(SourceSpan contentSpan) => Content.Map(contentSpan);
 }
 
 public sealed class MarkdownTextRegion

@@ -6,6 +6,37 @@ public sealed class ContainerTests
     private static readonly MarkdownParseOptions Docs = new(profileId: MarkdownProfile.Documentation);
 
     [Fact]
+    public void ExternalLabelsMatchExactlyWithoutRenumberingLocalNotes()
+    {
+        string[] labels = ["RFC", "出典", "RFC"];
+        var options = new MarkdownParseOptions(profileId: MarkdownProfile.Documentation) { ExternalFootnoteLabels = labels };
+        labels[0] = "rfc";
+        var alternate = new MarkdownParseOptions(profileId: MarkdownProfile.Documentation) { ExternalFootnoteLabels = ["出典", "RFC"] };
+        Assert.Equal(alternate.Hash, options.Hash);
+        Assert.NotEqual(Docs.Hash, options.Hash);
+        const string text = "[^RFC] [^rfc] [^出典] [^local]\n\n[^local]: note\n";
+        var notes = MarkdownParser.AnalyzeFootnotes(text, "docs", "page.md", options: options, cancellationToken: TestContext.Current.CancellationToken);
+        var warning = Assert.Single(notes.Analysis.Diagnostics);
+        Assert.Equal("LMD031", warning.Id);
+        Assert.Equal(new SourceSpan(text.IndexOf("rfc", StringComparison.Ordinal), 3), warning.RawSpan);
+        Assert.Equal(new int?[] { null, null, null, 1 }, notes.References.Select(r => r.Number));
+    }
+
+    [Theory]
+    [InlineData("> ", "> ")]
+    [InlineData("- ", "  ")]
+    public void FenceOffsetsReferToOriginalUtf16(string first, string next)
+    {
+        var raw = $"{first}~~~cs\r\n{next}😀\r\n{next}Bad();\r\n{next}~~~\r\n";
+        var facts = MarkdownParser.Parse(raw, "docs", "page.md", options: Docs, cancellationToken: TestContext.Current.CancellationToken);
+        var fence = Assert.Single(facts.Fences);
+        var index = fence.Content.Text!.IndexOf("Bad", StringComparison.Ordinal);
+        var mapped = fence.MapContentSpan(new SourceSpan(index, 3));
+        Assert.Equal(MarkdownMappingPrecision.Exact, mapped.Precision);
+        Assert.Equal(new SourceSpan(raw.IndexOf("Bad", StringComparison.Ordinal), 3), Assert.Single(mapped.RawFragments));
+    }
+
+    [Fact]
     public void TabIndentedMarkersUseOriginalOffsets()
     {
         const string raw = ">\t[^f]: `foot`\r\n\r\n>\t- [item](guide.md)\r\n\r\n>\t| Header |\r\n>\t| --- |\r\n>\t| `cell` |\r\n";

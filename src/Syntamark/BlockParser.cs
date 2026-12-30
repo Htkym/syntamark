@@ -30,22 +30,33 @@ internal static partial class BlockParser
         private Line[] buffer = capacity == 0 ? Array.Empty<Line>() : System.Buffers.ArrayPool<Line>.Shared.Rent(capacity);
 #endif
         internal int Count { get; private set; }
-        internal Line this[int index] => (uint)index < Count ? buffer[index] : throw new ArgumentOutOfRangeException(nameof(index));
+        internal ref readonly Line this[int index]
+        {
+            get
+            {
+                if ((uint)index >= (uint)Count)
+                    throw new ArgumentOutOfRangeException(nameof(index));
+                return ref buffer[index];
+            }
+        }
 
         internal void Add(in Line line)
         {
             if (Count == buffer.Length)
-            {
-#if NETSTANDARD2_0
-                Array.Resize(ref buffer, Math.Max(4, Count * 2));
-#else
-                var expanded = System.Buffers.ArrayPool<Line>.Shared.Rent(Math.Max(1, Count * 2));
-                Array.Copy(buffer, expanded, Count);
-                ReturnBuffer();
-                buffer = expanded;
-#endif
-            }
+                Grow();
             buffer[Count++] = line;
+        }
+
+        private void Grow()
+        {
+#if NETSTANDARD2_0
+            Array.Resize(ref buffer, Math.Max(4, Count * 2));
+#else
+            var expanded = System.Buffers.ArrayPool<Line>.Shared.Rent(Math.Max(1, Count * 2));
+            Array.Copy(buffer, expanded, Count);
+            ReturnBuffer();
+            buffer = expanded;
+#endif
         }
 
         internal void Clear()
@@ -79,15 +90,21 @@ internal static partial class BlockParser
 
     private static void SplitLines(TextSlice text, ParseContext context, int start, LineBuffer lines)
     {
-        var hasNull = text.Contains('\0');
+#if NETSTANDARD2_0
+        const bool hasNull = true;
+#else
+        var contiguous = text.IsContiguous;
+        var span = contiguous ? text.Span : default;
+        var hasNull = !contiguous || span[start..].Contains('\0');
+#endif
         while (start < text.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var end = start;
 #if !NETSTANDARD2_0
-            if (text.IsContiguous)
+            if (contiguous)
             {
-                var distance = text.Span.Slice(start).IndexOfAny('\r', '\n');
+                var distance = span[start..].IndexOfAny('\r', '\n');
                 end = distance < 0 ? text.Length : start + distance;
             }
             else
@@ -246,7 +263,7 @@ internal static partial class BlockParser
             {
                 context?.Scan(8);
                 cancellationToken.ThrowIfCancellationRequested();
-                var line = Lines[index];
+                ref readonly var line = ref Lines[index];
                 context?.Scan(line.Text.Length);
                 if (IsBlank(line.Text, context))
                 {
@@ -370,7 +387,7 @@ internal static partial class BlockParser
             {
                 context?.Scan(8);
                 cancellationToken.ThrowIfCancellationRequested();
-                var line = Lines[index];
+                ref readonly var line = ref Lines[index];
                 context?.Scan(line.Text.Length);
                 if (IsBlank(line.Text, context))
                 {
@@ -475,12 +492,12 @@ internal static partial class BlockParser
             var linear = true;
             for (var i = 0; i < lines.Count; i++)
             {
-                var line = lines[i];
+                ref readonly var line = ref lines[i];
                 if (line.Text.Length == 0 || line.Text[^1] is ' ' or '\t' || InlineParser.HasMarkup(line.Text))
                     return false;
                 if (i == 0)
                     continue;
-                var previous = lines[i - 1];
+                ref readonly var previous = ref lines[i - 1];
                 if (!previous.Text.Adjacent(line.Text, previous.Break.Length))
                     return false;
                 linear &= previous.Break == "\n";
@@ -489,7 +506,7 @@ internal static partial class BlockParser
             var children = new MarkdownInline[lines.Count * 2 - 1];
             for (var i = 0; i < lines.Count; i++)
             {
-                var line = lines[i];
+                ref readonly var line = ref lines[i];
                 var range = new SourceSpan(line.Offset, line.Text.Length);
                 children[i * 2] = new MarkdownTextNode(new MarkdownTextProjection(line.Text, range, MarkdownSegmentKind.Linear), range);
                 if (i > 0)
@@ -519,7 +536,7 @@ internal static partial class BlockParser
             return new RawText(joined.Text, joined.Map);
         }
 
-        private Line StripLeading(Line line)
+        private Line StripLeading(in Line line)
         {
             if (line.Text.Length == 0 || line.Text[0] is not (' ' or '\t'))
                 return line;
@@ -688,17 +705,19 @@ internal static partial class BlockParser
                 var infoStart = markerEnd;
                 while (infoStart < line.Length && (line[infoStart] is ' ' or '\t'))
                 {
-                    context?.Scan(8);
+                    context.Scan(8);
                     infoStart++;
                 }
                 var openingOffset = Lines[index].Offset - Lines[index].Padding;
                 var contentStart = RawEnd(Lines[index]) + Lines[index].Break.Length;
                 var contentEnd = closing.HasValue ? RawStart(Lines[cursor - 1]) : end;
                 var projected = FenceContent(contentLines);
+                if (infoEnd == info.Length)
+                    context.Scan(infoEnd);
                 var syntax = new MarkdownFenceSyntax(new SourceSpan(openingOffset + indent.Chars, run),
                     info.Length == 0 ? null : new SourceSpan(openingOffset + infoStart, info.Length),
                     new SourceSpan(contentStart, Math.Max(0, contentEnd - contentStart)), closing,
-                    info.Length == 0 ? null : InlineParser.DecodeEscapesAndEntities(info, context), projected);
+                    infoEnd == info.Length ? infoWord : InlineParser.DecodeEscapesAndEntities(info, context), projected);
                 var text = projected.Text!;
                 if (contentLines.Count > 0 && contentLines[^1].Break.Length == 0)
                     text += "\n";
@@ -715,7 +734,7 @@ internal static partial class BlockParser
             var pieces = new List<MarkdownTextProjection>(lines.Count * 2);
             for (var i = 0; i < lines.Count; i++)
             {
-                var source = lines[i];
+                ref readonly var source = ref lines[i];
                 context!.Scan(8);
                 if (source.Padding > 0 && source.ExpandedPrefix is { } prefix)
                 {
@@ -732,7 +751,7 @@ internal static partial class BlockParser
             return MarkdownSourceMapping.Join(pieces);
         }
 
-        private int HtmlStartKind(Line line)
+        private int HtmlStartKind(in Line line)
         {
             var indent = CountIndent(line.Text, 0, context);
             return indent.Columns < 4 && indent.Chars < line.Text.Length && line.Text[indent.Chars] == '<' ? CommonMarkHtml.BlockKind(line.Text.ToString(), indent.Chars, context) : 0;
@@ -752,7 +771,7 @@ internal static partial class BlockParser
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 context?.Scan(8);
-                var line = Lines[cursor];
+                ref readonly var line = ref Lines[cursor];
                 if (kind >= 6 && IsBlank(line.Text, context))
                     break;
                 text.Append(CodeLineText(line));
@@ -904,7 +923,7 @@ internal static partial class BlockParser
             {
                 context?.Scan(8);
                 cancellationToken.ThrowIfCancellationRequested();
-                var line = Lines[cursor];
+                ref readonly var line = ref Lines[cursor];
                 context?.Scan(line.Text.Length);
                 if (!IsBlank(line.Text, context)
                     && TryParseDirectiveFence(line.Text, out var closeRun, out var closeName, out var closeTitle)
@@ -1032,7 +1051,7 @@ internal static partial class BlockParser
             return string.IsNullOrWhiteSpace(rest[2..].ToString());
         }
 
-        private bool TryParseAtx(Line line, out MarkdownHeadingNode? heading)
+        private bool TryParseAtx(in Line line, out MarkdownHeadingNode? heading)
         {
             heading = null;
             var text = line.Text;
@@ -1067,7 +1086,7 @@ internal static partial class BlockParser
                 contentStart++;
             }
 
-            var content = contentStart < text.Length ? text[contentStart..].Trim(' ', '\t') : string.Empty;
+            var content = contentStart < text.Length ? text[contentStart..].TrimEnd(' ', '\t') : string.Empty;
             content = StripClosingRun(content);
             heading = new MarkdownHeadingNode(level, [], SpanOf(line));
             if (!Resolve || !NeedsAllInlines && !context!.Wants(MarkdownAnalysisParts.Headings) && !NeedsInline(content))
@@ -1093,12 +1112,8 @@ internal static partial class BlockParser
         {
             context?.Scan(content.Length);
             var end = content.Length;
-            while (end > 0 && (content[end - 1] is ' ' or '\t'))
-            {
-                context?.Scan(8);
-                end--;
-            }
-
+            if (end == 0 || content[end - 1] != '#')
+                return content;
             var run = 0;
             while (end - run - 1 >= 0 && content[end - run - 1] == '#')
             {
@@ -1122,7 +1137,7 @@ internal static partial class BlockParser
             return content[..end];
         }
 
-        private bool TryParseThematic(Line line) => IsThematic(line.Text);
+        private bool TryParseThematic(in Line line) => IsThematic(line.Text);
 
         private bool IsThematic(TextSlice text)
         {
@@ -1196,7 +1211,7 @@ internal static partial class BlockParser
             return true;
         }
 
-        private int TryParseQuoteStart(Line line)
+        private int TryParseQuoteStart(in Line line)
         {
             if (line.Lazy)
                 return -1;
@@ -1225,7 +1240,7 @@ internal static partial class BlockParser
             {
                 context?.Scan(8);
                 cancellationToken.ThrowIfCancellationRequested();
-                var line = Lines[cursor];
+                ref readonly var line = ref Lines[cursor];
                 context?.Scan(line.Text.Length);
                 if (IsBlank(line.Text, context))
                 {
@@ -1366,7 +1381,7 @@ internal static partial class BlockParser
                 }
 
                 itemLines.Clear();
-                var markerLine = Lines[cursor];
+                ref readonly var markerLine = ref Lines[cursor];
                 var (taskState, afterMarker) = SplitTask(markerLine.Text, marker.ContentChars);
                 var contentOffset = markerLine.RawOffset(markerLine.Text.Length - afterMarker.Length);
                 if (marker.Padding != 0)
@@ -1384,7 +1399,7 @@ internal static partial class BlockParser
                 {
                     context?.Scan(8);
                     cancellationToken.ThrowIfCancellationRequested();
-                    var line = Lines[cursor];
+                    ref readonly var line = ref Lines[cursor];
                     context?.Scan(line.Text.Length);
                     if (IsBlank(line.Text, context))
                     {
@@ -1517,7 +1532,7 @@ internal static partial class BlockParser
             return (null, rest);
         }
 
-        private bool TryParseListStart(Line line, out ListMarker marker) =>
+        private bool TryParseListStart(in Line line, out ListMarker marker) =>
             TryParseListStart(line.Text, out marker, line.Column);
 
         private bool TryParseListStart(TextSlice text, out ListMarker marker) => TryParseListStart(text, out marker, 0);
@@ -1647,7 +1662,7 @@ internal static partial class BlockParser
             {
                 context?.Scan(8);
                 cancellationToken.ThrowIfCancellationRequested();
-                var line = Lines[cursor];
+                ref readonly var line = ref Lines[cursor];
                 context?.Scan(line.Text.Length);
                 if (IsBlank(line.Text, context))
                 {
@@ -1933,7 +1948,7 @@ internal static partial class BlockParser
             {
                 context?.Scan(8);
                 cancellationToken.ThrowIfCancellationRequested();
-                var line = Lines[cursor];
+                ref readonly var line = ref Lines[cursor];
                 context?.Scan(line.Text.Length);
                 if (IsBlank(line.Text, context))
                 {
@@ -2082,7 +2097,7 @@ internal static partial class BlockParser
         return new SourceSpan(start, end - start);
     }
 
-    private static int RawStart(Line line) => line.ExpandedPrefix?.Start ?? line.Offset;
-    private static int RawEnd(Line line) => line.RawOffset(line.Text.Length);
-    private static SourceSpan SpanOf(Line line) => new(RawStart(line), RawEnd(line) - RawStart(line));
+    private static int RawStart(in Line line) => line.ExpandedPrefix?.Start ?? line.Offset;
+    private static int RawEnd(in Line line) => line.RawOffset(line.Text.Length);
+    private static SourceSpan SpanOf(in Line line) => new(RawStart(line), RawEnd(line) - RawStart(line));
 }

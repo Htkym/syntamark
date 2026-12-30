@@ -14,7 +14,7 @@ internal static class MarkdownSourceMapping
         while (low < high)
         {
             var mid = low + (high - low) / 2;
-            if (projection.Segment(mid).DecodedSpan.End < query.Start)
+            if (projection.Segment(mid).DecodedSpan.End < query.Start + (query.Length == 0 ? 0 : 1))
                 low = mid + 1;
             else
                 high = mid;
@@ -50,6 +50,17 @@ internal static class MarkdownSourceMapping
             return !unknown && boundaries.Count == 1
                 ? MarkdownMappingResult.CreateOwned(new[] { new SourceSpan(boundaries.Single(), 0) }, MarkdownMappingPrecision.Exact)
                 : new MarkdownMappingResult(Freeze.Empty<SourceSpan>(), MarkdownMappingPrecision.Unknown);
+        }
+        if (low < projection.Count)
+        {
+            var segment = projection.Segment(low);
+            if (segment.DecodedSpan.Start <= query.Start && segment.DecodedSpan.End >= query.End && segment.RawSpan is { } origin)
+            {
+                if (segment.Kind == MarkdownSegmentKind.Linear)
+                    return MarkdownMappingResult.CreateOwned([new SourceSpan(origin.Start + query.Start - segment.DecodedSpan.Start, query.Length)], MarkdownMappingPrecision.Exact);
+                if (segment.Kind == MarkdownSegmentKind.Atomic)
+                    return MarkdownMappingResult.CreateOwned([origin], MarkdownMappingPrecision.CoveringTokens);
+            }
         }
         var fragments = new List<SourceSpan>();
         var hasUnknown = false;

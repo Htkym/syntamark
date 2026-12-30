@@ -200,7 +200,7 @@ internal sealed class ResourceLimit(string reason) : Exception(reason)
 
 internal sealed class ParseContext(MarkdownParseOptions options, CancellationToken cancellationToken)
 {
-    private long scanUnits;
+    private long remainingScanUnits = options.MaxScanUnits;
     private int outputItems;
     internal MarkdownParseOptions Options { get; } = options;
     internal CancellationToken CancellationToken { get; } = cancellationToken;
@@ -215,11 +215,13 @@ internal sealed class ParseContext(MarkdownParseOptions options, CancellationTok
     internal void Scan(long units = 1)
     {
         CancellationToken.ThrowIfCancellationRequested();
-        if (units < 0)
-            throw new ArgumentOutOfRangeException(nameof(units));
-        if (units > Options.MaxScanUnits - scanUnits)
+        if ((ulong)units > (ulong)remainingScanUnits)
+        {
+            if (units < 0)
+                throw new ArgumentOutOfRangeException(nameof(units));
             throw new ResourceLimit("scan");
-        scanUnits += units;
+        }
+        remainingScanUnits -= units;
     }
     internal string Inspect(string value)
     {

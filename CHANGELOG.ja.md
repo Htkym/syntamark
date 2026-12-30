@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) | 日本語
 
+## v4.1.0
+
+Documentation プロファイルで `MarkdownParseOptions.ExternalFootnoteLabels` に OKF の `sources[].id` などを渡せます。大文字と小文字を区別して一致した参照では `LMD031` を出しません。本文の脚注定義や番号は変わりません。コード中の診断位置は `fence.Content.Text` を起点とする UTF-16 範囲を `fence.MapContentSpan(range)` に渡して、原文の範囲に戻せます。編集前にすべての断片を確認してください。
+
+ハッシュ計算で UTF-8 バッファーを再利用し、リンクの復号、HTML タグの走査、原文位置の変換で一時的に作る文字列や配列を減らしました。
+
 ## v4.0.2
 
 `GitHubAlerts` を有効にすると、`> [!WARNING] Deprecated` の `Deprecated` が `MarkdownAdmonitionNode.Title` に入ります。マーカーの直後に `+` または `-` を 1 つ付ける書き方にも対応しました。[アラートのタイトル](docs/profile-design.md#アラートのタイトル)に例があります。

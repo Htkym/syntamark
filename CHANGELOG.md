@@ -2,6 +2,12 @@
 
 English | [日本語](CHANGELOG.ja.md)
 
+## v4.1.0
+
+Use `MarkdownParseOptions.ExternalFootnoteLabels` with the documentation profile to accept IDs from an external source such as OKF `sources[].id`. Matching is ordinal and case-sensitive. An exact match suppresses `LMD031` without adding a local definition or changing footnote numbers. For fenced code, pass a UTF-16 range relative to `fence.Content.Text` to `fence.MapContentSpan(range)`. Check every fragment before applying an edit.
+
+The parser now reuses UTF-8 buffers for hashing and avoids temporary strings and arrays when decoding links, scanning HTML tags and mapping source ranges.
+
 ## v4.0.2
 
 With `GitHubAlerts` enabled, `> [!WARNING] Deprecated` now sets `MarkdownAdmonitionNode.Title` to `Deprecated`. The parser also accepts a single `+` or `-` after the marker. See [alert titles](docs/profile-design.en.md#alert-titles).

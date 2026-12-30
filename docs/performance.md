@@ -2,6 +2,40 @@
 
 English | [日本語](performance.ja.md)
 
+## Parsing 45 Japanese guides
+
+Times cover all 45 synthetic guides (96,946 UTF-16 units). Syntamark 4.1.0 builds a syntax tree and indexed facts. Markdig builds a tree with advanced extensions and precise source locations. The YAML row reads front matter only.
+
+Release builds on Windows and Ubuntu under WSL 2, one logical processor, tiering off, .NET 10.0.16 and 11.0.0. Each cell is the median of three process medians. Each process reversed workload order between rounds and ran four warmups and fifteen measured rounds. The comparison runner checked headings, links, source offsets and the expected opaque HTML diagnostic. Allocation is measured on the current thread. Identical byte counts appear once.
+
+### .NET 10
+
+| Workload | Windows (ms) | Ubuntu (ms) | Bytes per batch (Windows / Ubuntu) |
+| --- | ---: | ---: | ---: |
+| Parse | 0.69069 | 0.75173 | 1,277,672 |
+| ParseWithSyntax | 0.67667 | 0.76857 | 1,289,312 |
+| Markdig 1.5.1 (AST) | 0.82574 | 0.93269 | 1,106,019 |
+| Analyze(FrontMatter) · YAML | 0.06329 | 0.06960 | 140,760 |
+| ScanFrontMatter | 0.00480 | 0.00501 | 13,320 |
+| Analyze(Headings + Links) | 0.36614 | 0.38927 | 401,512 |
+| Analyze(Headings + Sections + Fences) | 0.28732 | 0.30221 | 310,248 |
+| Analyze(AllFacts) | 0.67082 | 0.75235 | 1,280,192 |
+
+### .NET 11
+
+| Workload | Windows (ms) | Ubuntu (ms) | Bytes per batch (Windows / Ubuntu) |
+| --- | ---: | ---: | ---: |
+| Parse | 0.61262 | 0.74707 | 1,277,672 |
+| ParseWithSyntax | 0.60373 | 0.74066 | 1,289,312 |
+| Markdig 1.5.1 (AST) | 0.75815 | 0.95513 | 1,106,019 |
+| Analyze(FrontMatter) · YAML | 0.05706 | 0.06715 | 140,760 |
+| ScanFrontMatter | 0.00492 | 0.00539 | 13,320 |
+| Analyze(Headings + Links) | 0.30466 | 0.37194 | 401,512 |
+| Analyze(Headings + Sections + Fences) | 0.24054 | 0.29884 | 310,248 |
+| Analyze(AllFacts) | 0.60358 | 0.74547 | 1,280,192 |
+
+## Earlier measurements for 4.0.0
+
 Parsing 45 Japanese guides with facts and syntax took 0.787 ms and allocated 1,297,952 bytes. Allocation fell 86.3% compared with v3.0.0 on the same inputs.
 
 These local results identify the assemblies built at `bf8ca3c`, before the documentation and NuGet metadata update.
